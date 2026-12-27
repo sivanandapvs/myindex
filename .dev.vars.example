@@ -1,0 +1,5 @@
+# First sign-in, used once to create your admin account on the site
+ADMIN_USERNAME="admin"
+ADMIN_PASSWORD=""
+# Cloudflare API token ("Edit Cloudflare Workers" template): saves your settings into the Worker and updates it
+CF_API_TOKEN=""

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-labelledby="t">
+  <title id="t">gdi.js.org: your Google Drive as a fast website, on Cloudflare Workers</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b16"/>
+      <stop offset="1" stop-color="#101c3a"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a8cff"/>
+      <stop offset="1" stop-color="#1747b5"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#3a8cff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#3a8cff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="frame"><rect width="1200" height="380" rx="28"/></clipPath>
+  </defs>
+  <style>
+    text { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; }
+    .drift { animation: drift 14s ease-in-out infinite alternate; }
+    .drift2 { animation: drift 18s ease-in-out -6s infinite alternate-reverse; }
+    .float { animation: float 5s ease-in-out infinite; }
+    .row { animation: row 6s cubic-bezier(.2,.8,.2,1) infinite both; }
+    .r2 { animation-delay: .25s; }
+    .r3 { animation-delay: .5s; }
+    .r4 { animation-delay: .75s; }
+    .beam { animation: beam 3.2s ease-in-out infinite; }
+    .blink { animation: blink 2s ease-in-out infinite; }
+    @keyframes drift { to { transform: translate(120px, 40px); } }
+    @keyframes float { 50% { transform: translateY(-10px); } }
+    @keyframes row { 0% { opacity: 0; transform: translateX(34px); } 12%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+    @keyframes beam { 0% { transform: translateX(-160px); } 100% { transform: translateX(420px); } }
+    @keyframes blink { 50% { opacity: .25; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="380" fill="url(#bg)"/>
+    <circle class="drift" cx="150" cy="40" r="260" fill="url(#glow)"/>
+    <circle class="drift2" cx="1010" cy="340" r="300" fill="url(#glow)" opacity=".7"/>
+
+    <g class="float">
+      <rect x="72" y="76" width="76" height="76" rx="22" fill="url(#blue)"/>
+      <path d="M92 102h14l6 8h20a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H92a4 4 0 0 1-4-4v-26a4 4 0 0 1 4-4z" fill="#fff"/>
+    </g>
+    <text x="170" y="134" font-size="62" font-weight="800" fill="#f4f7ff" letter-spacing="-1.5">gdi.js.org</text>
+    <text x="72" y="218" font-size="34" font-weight="700" fill="#dbe6ff">Your Google Drive, as a fast website.</text>
+    <text x="72" y="258" font-size="19" fill="#93a6cc">Browse, search, stream and share. Runs on your own Cloudflare account.</text>
+
+    <g font-size="17" font-weight="600" fill="#cfe0ff">
+      <rect x="72" y="292" width="168" height="42" rx="21" fill="#3a8cff" fill-opacity=".16" stroke="#3a8cff" stroke-opacity=".5"/>
+      <text x="156" y="319" text-anchor="middle">One-click install</text>
+      <rect x="254" y="292" width="150" height="42" rx="21" fill="#3a8cff" fill-opacity=".16" stroke="#3a8cff" stroke-opacity=".5"/>
+      <text x="329" y="319" text-anchor="middle">Auto updates</text>
+      <rect x="418" y="292" width="170" height="42" rx="21" fill="#3a8cff" fill-opacity=".16" stroke="#3a8cff" stroke-opacity=".5"/>
+      <text x="503" y="319" text-anchor="middle">Settings panel</text>
+    </g>
+
+    <g class="float">
+      <rect x="748" y="54" width="380" height="272" rx="22" fill="#0c1428" stroke="#2a3d6b"/>
+      <circle cx="778" cy="84" r="6" fill="#ff6b6b"/>
+      <circle cx="798" cy="84" r="6" fill="#ffc857"/>
+      <circle class="blink" cx="818" cy="84" r="6" fill="#22c58b"/>
+      <rect x="748" y="106" width="380" height="1" fill="#2a3d6b"/>
+      <svg x="748" y="105" width="380" height="3" overflow="hidden"><rect class="beam" width="140" height="3" fill="#3a8cff"/></svg>
+      <g font-size="17" fill="#dbe6ff">
+        <g class="row">
+          <rect x="768" y="124" width="340" height="40" rx="10" fill="#17233f"/>
+          <path d="M784 136h8l4 5h14v13h-26z" fill="#3a8cff"/>
+          <text x="824" y="150">Movies</text>
+        </g>
+        <g class="row r2">
+          <rect x="768" y="172" width="340" height="40" rx="10" fill="#17233f"/>
+          <path d="M784 184h8l4 5h14v13h-26z" fill="#3a8cff"/>
+          <text x="824" y="198">Documents</text>
+        </g>
+        <g class="row r3">
+          <rect x="768" y="220" width="340" height="40" rx="10" fill="#17233f"/>
+          <path d="M790 232l16 8-16 8z" fill="#22c58b"/>
+          <text x="824" y="246">holiday.mp4</text>
+          <text x="1090" y="246" text-anchor="end" fill="#7d90b8" font-size="14">1.4 GB</text>
+        </g>
+        <g class="row r4">
+          <rect x="768" y="268" width="340" height="40" rx="10" fill="#17233f"/>
+          <path d="M789 278h12l6 6v16h-18z" fill="#a78bfa"/>
+          <text x="824" y="294">report.pdf</text>
+          <text x="1090" y="294" text-anchor="end" fill="#7d90b8" font-size="14">820 KB</text>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

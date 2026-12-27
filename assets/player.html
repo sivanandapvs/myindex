@@ -1,0 +1,135 @@
+<!doctype html>
+<!-- GDI Player (copy of web/index.html from PBhadoo/bhadoo-player), served by the worker at /bhadoo-player.
+     Changes for GDI: no service worker removal (it would remove GDI's own sw.js), no embed instructions,
+     and the n (file name) and k (resume key) link values. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>GDI Player</title><style>
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{min-height:100vh;background:#0b0d12 radial-gradient(900px 500px at 50% -10%,#1d2a4a,transparent);color:#fff;font:14px/1.4 system-ui,sans-serif}
+#app{max-width:1100px;margin:auto;padding:clamp(8px,3vw,28px)}
+header{cursor:pointer;display:flex;align-items:center;gap:10px;margin-bottom:14px;font-weight:700;font-size:18px}header i{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#00b3ff,#7c5cff);display:grid;place-items:center;font-style:normal;font-size:13px}
+#name{margin-left:auto;font-weight:400;font-size:13px;color:#9aa4b8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:60%}
+#box{background:#000;border-radius:14px;overflow:hidden;box-shadow:0 30px 70px -20px #000c,0 0 0 1px #ffffff14}
+movi-player{display:block;width:100%;aspect-ratio:16/9;height:auto;max-height:calc(100vh - 210px);min-height:0}
+#home{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center}
+.cta{background:linear-gradient(135deg,#00b3ff,#7c5cff);border:0;border-radius:10px;padding:11px 22px;cursor:pointer;font:600 14px system-ui,sans-serif;color:#fff}
+.url{display:flex;flex-wrap:wrap;gap:8px;width:min(520px,100%)}#url{flex:1;min-width:200px;background:#ffffff14;border:1px solid #ffffff26;border-radius:10px;color:#fff;padding:10px 14px;font:inherit;outline:0}#url:focus{border-color:#00b3ff}
+#msg{margin-top:10px;color:#ffd28a}#msg:empty{display:none}
+.tools{display:flex;justify-content:flex-end;margin-top:12px}#logbox{width:100%;height:200px;margin-top:8px;background:#05070c;border:1px solid #ffffff1f;border-radius:10px;padding:8px 12px;font:12px/1.7 ui-monospace,monospace;color:#a9b4c9}
+#help{margin-top:16px;background:#ffffff0a;border:1px solid #ffffff14;border-radius:14px;padding:16px 20px;color:#aab3c5}#help ol{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}#help li{display:flex;gap:12px;background:#ffffff0a;border:1px solid #ffffff14;border-radius:10px;padding:10px 12px}#help li b{flex:none;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#00b3ff,#7c5cff);color:#fff;display:grid;place-items:center;font-size:13px}#help li strong{display:block;color:#fff}#help pre{background:#05070c;border:1px solid #ffffff1f;border-radius:10px;padding:12px;margin:10px 0;overflow-x:auto;font:12px/1.7 ui-monospace,monospace;color:#d6def0}#help a{color:#7fd4ff;overflow-wrap:anywhere}#help p+p,#help button+p{margin-top:8px}#help h3{font-size:14px;color:#7fd4ff;margin:10px 0 2px}
+.embed{min-height:0;background:#000;overflow:hidden}.embed #app{max-width:none;padding:0}.embed header,.embed .tools,.embed #logbox,.embed #help,.embed #msg{display:none}.embed #box{border-radius:0;box-shadow:none}.embed movi-player{height:100vh;max-height:none;min-height:0}
+</style></head><body><div id="app"><header><i>▶</i>GDI Player<span id="name"></span></header>
+<div id="box"><div id="home"><div style="font-size:20px;font-weight:700">Choose a video or drop it here</div><div style="color:#9aa4b8">4K · HEVC · HDR · AC3 · E-AC3 · DTS · TrueHD · subtitles</div><label class="cta">Choose file<input hidden type="file" id="file" accept="video/*,audio/*,.mkv,.mp4,.m2ts,.mts,.ts,.avi,.mov,.wmv,.flv,.webm"></label><div class="url"><input id="url" placeholder="or paste a direct video link"><button id="go" class="cta">Play</button></div></div></div>
+<div id="msg"></div>
+<div class="tools"><button id="logbtn" class="cta">Log</button></div><textarea id="logbox" readonly hidden aria-label="Processing log" placeholder="Nothing yet."></textarea>
+<section id="help"><h2>How it works inside</h2><p>Your video is never uploaded or converted on a server. Everything below happens in this browser.</p><ol><li><b>1</b><span><strong>Read</strong>A chosen file is read from your device. A link is downloaded in small pieces, several at once, so one slow request does not hold up the video.</span></li><li><b>2</b><span><strong>Unpack</strong>The player opens the MKV, MP4 or other container and separates picture, sound and subtitles.</span></li><li><b>3</b><span><strong>Decode</strong>Picture goes to the video decoder of your device (usually the graphics chip). Sound such as AC3, E-AC3, DTS and TrueHD is decoded by FFmpeg running inside the page.</span></li><li><b>4</b><span><strong>Keep in step</strong>The picture follows the sound that is really playing, so late sound does not leave the lips behind.</span></li><li><b>5</b><span><strong>Show</strong>Frames are drawn on the screen with subtitles on top, and HDR where the screen and browser support it.</span></li></ol><h3>Controls</h3><p>Audio track, subtitles, speed, picture fit, rotate, snapshot, picture in picture and chapters are in the buttons and menus on the player. Press ? on the player for keyboard shortcuts. It resumes where you stopped.</p><h3>Links</h3><p>The video server must let other sites read the file (CORS) and allow partial requests, and your connection must be faster than the video needs. A pasted link is kept scrambled in the page address, so a refresh opens it again; anyone you give that address to can open the video.</p><h3>Built with</h3><p>The playback engine is movi-player by Ujjawal Kashyap (Apache 2.0), which uses FFmpeg.</p></section></div>
+<script src="https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.slim.global.js" integrity="sha384-t1ZVAZeA7FFWuf6CVaPxMs+P8mGvx34BY+PEadUXtDNTb+PXC85eLv2OJXa7wnE0" crossorigin="anonymous"></script>
+<script>
+const WASM='https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/movi.wasm';
+const $=id=>document.getElementById(id),lines=[];
+function note(t){lines.push(new Date().toLocaleTimeString('en-GB')+'  '+t);if(lines.length>300)lines.shift();const b=$('logbox');b.value=lines.join('\n');b.scrollTop=b.scrollHeight}
+addEventListener('error',e=>note('ERROR '+e.message));addEventListener('unhandledrejection',e=>note('ERROR '+(e.reason&&e.reason.message||e.reason)));
+let el=null;
+// Linked videos are downloaded in pieces over several requests at once: many servers slow down a single one.
+const PIECE=2097152,LANES=6,AHEAD=40,KEEP=80;
+class LaneSource{
+  constructor(url,size){this.url=url;this.size=size;this.pos=0;this.at=0;this.pieces=new Map();this.busy=0;this.lanes=LANES;this.got=0;this.closed=false;this.fatal=null}
+  getSize(){return Promise.resolve(this.size)}
+  getKey(){return this.url}
+  getPosition(){return this.pos}
+  seek(o){this.pos=Math.max(0,Math.min(o,this.size));return this.pos}
+  getFatalError(){return this.fatal}
+  isRefusing(){return !!this.fatal}
+  close(){this.closed=true;for(const p of this.pieces.values()){p.ctrl.abort();this.wake(p)}this.pieces.clear()}
+  wake(p){const w=p.waiters;p.waiters=[];for(const f of w)f()}
+  piece(i){let p=this.pieces.get(i);if(p&&!p.failed)return p;
+    const from=i*PIECE,len=Math.min(PIECE,this.size-from);p={i,from,buf:new Uint8Array(len),filled:0,done:false,failed:null,waiters:[],ctrl:new AbortController()};
+    this.pieces.set(i,p);this.load(p);return p}
+  async load(p){this.busy++;
+    for(let tries=0;p.filled<p.buf.length&&!this.closed&&!p.ctrl.signal.aborted;){
+      try{const r=await fetch(this.url,{headers:{Range:'bytes='+(p.from+p.filled)+'-'+(p.from+p.buf.length-1)},signal:p.ctrl.signal,cache:'no-store'});
+        if(r.status!==206){const x=new Error('The video server answered '+r.status);x.status=r.status;x.fatal=r.status>=400&&r.status<500&&r.status!==429;if(r.body)r.body.cancel();throw x}
+        const rd=r.body.getReader();
+        for(;;){const {done,value}=await rd.read();if(done)break;const v=value.subarray(0,p.buf.length-p.filled);p.buf.set(v,p.filled);p.filled+=v.length;this.got+=v.length;this.wake(p)}
+        if(p.filled<p.buf.length)throw new Error('The download stopped early')}
+      catch(x){if(p.ctrl.signal.aborted)break;
+        // a server that refuses several requests at once gets one at a time
+        if(this.lanes>1&&(x.status===403||x.status===429||x.status===503)){this.lanes=1;note('Server refused parallel requests, using one');await new Promise(f=>setTimeout(f,500));continue}
+        if(x.fatal||++tries>4){p.failed=x;if(x.fatal)this.fatal=x;note('Download problem: '+x.message);break}await new Promise(f=>setTimeout(f,400*tries))}
+    }
+    p.done=p.filled===p.buf.length;this.busy--;this.wake(p);this.pump()}
+  // keep the pieces after the read position coming, at most LANES requests at a time
+  pump(){if(this.closed||this.fatal)return;const last=Math.floor((this.size-1)/PIECE);
+    for(let i=this.at;i<=Math.min(last,this.at+AHEAD)&&this.busy<this.lanes;i++)if(!this.pieces.has(i))this.piece(i);
+    for(const [i,p] of this.pieces){if(this.pieces.size<=KEEP)break;if(!p.waiters.length&&p.done&&(i<this.at-2||i>this.at+AHEAD))this.pieces.delete(i)}}
+  async read(offset,length){const end=Math.min(this.size,offset+length),out=new Uint8Array(Math.max(0,end-offset));
+    const first=Math.floor(offset/PIECE);
+    // after a jump, drop requests for the old place so the new one gets the whole line
+    if(Math.abs(first-this.at)>2)for(const [i,p] of this.pieces)if(!p.done&&!p.waiters.length&&(i<first||i>first+AHEAD)){p.ctrl.abort();this.pieces.delete(i)}
+    this.at=first;
+    for(let o=offset;o<end;){const p=this.piece(Math.floor(o/PIECE)),a=o-p.from,need=Math.min(p.buf.length,end-p.from);
+      while(p.filled<need){if(p.failed)throw p.failed;if(this.closed||p.ctrl.signal.aborted)throw new Error('closed');await new Promise(f=>p.waiters.push(f))}
+      out.set(p.buf.subarray(a,need),o-offset);o=p.from+need}
+    this.pos=end;this.pump();return out.buffer}
+}
+// size of a linked file, or 0 when the server does not allow reading it in pieces
+async function sizeOf(url){const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+  try{const r=await fetch(url,{headers:{Range:'bytes=0-0'},signal:c.signal,cache:'no-store'});if(r.status!==206){c.abort();return 0}
+    const m=/\/(\d+)\s*$/.exec(r.headers.get('content-range')||'');await r.arrayBuffer();if(m)return +m[1];
+    const h=await fetch(url,{method:'HEAD',signal:c.signal,cache:'no-store'});return h.ok?+h.headers.get('content-length')||0:0}
+  catch(e){return 0}finally{clearTimeout(t)}}
+// Sound that the engine queued later than its time stays late, because its clock does not notice:
+// measure every piece of sound and move the clock, so the picture waits for what is really heard.
+function hookSound(m){const a=m.player&&m.player.audioRenderer;if(!a||a.hooked)return;a.hooked=true;
+  const commit=a.commitAudioBuffer.bind(a);let said=0;
+  a.commitAudioBuffer=(buf,time,loop)=>{commit(buf,time,loop);
+    if(loop||!a.hasFirstBuffer||a._pendingAnchor||a._playbackRate!==1)return;
+    const late=a.scheduledTime-buf.duration-(a.firstBufferScheduledAt+time-a.firstBufferMediaTime);
+    if(late<0.045||late>10)return;
+    a.firstBufferScheduledAt+=late;
+    if(Date.now()-said>5000){said=Date.now();note('Sound was '+Math.round(late*1000)+' ms behind the picture, lined up again')}}}
+// which decoder is at work and how many frames were lost, for the Log
+function decoder(m){try{const s=m.player.getStats(),q=m.getVideoPlaybackQuality();return [s['Video Codec'],s['Resolution'],s['Frame Rate'],s['Video Decoder'],q.droppedVideoFrames+' of '+q.totalVideoFrames+' frames dropped','picture queue '+s['Video Queue']].join(', ')}catch(e){return 'no decoder details'}}
+async function open(src,name,opt){
+  opt=opt||{};if(el)el.remove();$('home').hidden=true;$('msg').textContent='';$('name').textContent=name;note('Opening '+name);
+  el=document.createElement('movi-player');
+  const set={controls:'',playsinline:'',theme:'dark',themecolor:'#00b3ff #7c5cff',objectfit:'contain',doubletap:'true',hdr:'',subtitlepicker:'',smoothwarning:'',resume:'',resumekey:opt.key||name,persist:'volume speed audiolang subtitlelang',buffersize:'200',wasmurl:WASM,title:name};
+  if(opt.start)set.startat=opt.start;else if(opt.auto)set.autoplay='';
+  for(const k in set)el.setAttribute(k,set[k]);
+  const me=el;
+  el.addEventListener('loadedmetadata',()=>{hookSound(me);note('Video read: '+el.videoWidth+'x'+el.videoHeight+', '+Math.round(el.duration/60)+' min');
+    if(opt.sub)fetch(opt.sub).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.blob()}).then(b=>me.addSubtitleFile(new File([b],/\.vtt(\?|$)/i.test(opt.sub)?'subtitles.vtt':'subtitles.srt'),'Linked')).catch(e=>note('Subtitle link failed: '+e.message))});
+  for(const [e,t] of [['playing','Playing'],['waiting','Waiting for data'],['pause','Paused'],['seeked','Jumped'],['nativefallback','Using the browser\'s own player']])el.addEventListener(e,()=>note(t+' at '+Math.round(me.currentTime)+'s'));
+  el.addEventListener('smoothwarning',e=>{const d=e.detail||{},m=d.message||{};note('Notice: '+(typeof m==='string'?m:(m.title||'')+'. '+(m.body||''))+' ['+decoder(me)+']')});
+  el.addEventListener('playing',()=>hookSound(me));
+  el.addEventListener('playing',()=>setTimeout(()=>{if(el===me)note('Check: '+decoder(me))},12000),{once:true});
+  el.addEventListener('errordisplay',e=>{const d=e.detail||{};note('Problem: '+(d.title||'')+' '+(d.message||''));
+    $('msg').textContent=typeof src==='string'?'If the link does not open, its server may not let other sites read it (CORS). Download the video and choose the file instead.':''});
+  $('box').append(el);
+  let size=0;
+  if(typeof src==='string'&&!/\.(m3u8|mpd)([?#]|$)/i.test(src))size=await sizeOf(src);
+  if(el!==me)return;
+  if(!size){el.src=src;return}
+  const lanes=new LaneSource(src,size);el.sourceAdapter=lanes;note('Downloading in pieces, '+LANES+' requests at a time, file '+(size/1e9).toFixed(2)+' GB');
+  let had=0;const timer=setInterval(()=>{if(el!==me){clearInterval(timer);lanes.close();return}const n=lanes.got-had;had=lanes.got;if(n)note('Download speed '+Math.round(n*8/1e7)+' Mbps, video needs about '+(me.duration?Math.round(size*8/me.duration/1e6):'?')+' Mbps')},10000)}
+const linkKey=()=>crypto.subtle.digest('SHA-256',new TextEncoder().encode('bhadoo-player-link-v1')).then(h=>crypto.subtle.importKey('raw',h,'AES-GCM',false,['encrypt','decrypt']));
+async function seal(u){const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await linkKey(),new TextEncoder().encode(u))),a=new Uint8Array(12+c.length);a.set(iv);a.set(c,12);
+  return btoa(Array.from(a,x=>String.fromCharCode(x)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+async function unseal(t){const a=Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},await linkKey(),a.slice(12)))}
+const address=h=>{try{history.replaceState(null,'',location.pathname+h)}catch(e){}};
+const isLink=u=>/^https?:\/\//i.test(u);
+const linkName=u=>{const n=u.split(/[?#]/)[0].split('/').pop()||u;try{return decodeURIComponent(n)}catch(e){return n}};
+const openFile=f=>{address('');open(f,f.name,{auto:true,key:f.name+'|'+f.size})};
+$('file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
+$('go').onclick=()=>{const u=$('url').value.trim();if(!isLink(u)){$('msg').textContent='Enter the full link (starting with http).';return}address('');seal(u).then(t=>address('#s='+t)).catch(()=>{});open(u,linkName(u),{auto:true})};
+$('url').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+$('home').ondragover=e=>e.preventDefault();$('home').ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)openFile(f)};
+document.querySelector('header').onclick=()=>{if(location.hash||location.search)location.assign(location.pathname);else location.reload()};
+$('logbtn').onclick=()=>{const b=$('logbox');b.hidden=!b.hidden;b.scrollTop=b.scrollHeight};
+const q=new URLSearchParams(location.search);new URLSearchParams(location.hash.slice(1)).forEach((v,k)=>q.set(k,v));
+const link=q.get('v')||'';
+if(q.get('embed')==='1'||(link&&window.top!==window))document.body.classList.add('embed');
+if(isLink(link))open(link,q.get('n')||linkName(link),{key:q.get('k')||'',start:+q.get('t')||0,sub:isLink(q.get('sub')||'')?q.get('sub'):''});
+else if(q.get('s'))unseal(q.get('s')).then(u=>{if(isLink(u)){$('url').value=u;open(u,linkName(u))}}).catch(()=>{$('msg').textContent='The saved link in this address is not valid.'});
+addEventListener('hashchange',()=>location.reload());
+</script></body></html>

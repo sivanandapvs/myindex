@@ -1,0 +1,73 @@
+{
+  "name": "myindex",
+  "version": "2.6.6",
+  "description": "gdi.js.org - A serverless Google Drive directory listing on Cloudflare Workers",
+  "private": false,
+  "main": "src/worker.js",
+  "files": [
+    "src/worker.js",
+    "src/app.js",
+    "src/app.min.js",
+    "assets/gdi.css",
+    "assets/gdi.min.css",
+    "assets/motion.js",
+    "assets/player.html",
+    "images/favicon.ico",
+    "images/logo.svg",
+    "images/poster.jpg",
+    "images/music.jpg",
+    "sw.js",
+    "generator",
+    "wrangler.toml",
+    ".dev.vars.example"
+  ],
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build": "node scripts/build.js",
+    "lint": "eslint .",
+    "prepublishOnly": "npm run build && npm run lint"
+  },
+  "keywords": [
+    "google-drive",
+    "cloudflare-workers",
+    "serverless",
+    "file-index",
+    "directory-listing"
+  ],
+  "author": "Parveen Bhadoo",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/GoogleDriveIndex/Google-Drive-Index"
+  },
+  "bugs": {
+    "url": "https://gitlab.com/GoogleDriveIndex/Google-Drive-Index/-/work_items"
+  },
+  "homepage": "https://gdi.js.org",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_USERNAME": {
+        "description": "Used once, to create your admin account on the site."
+      },
+      "ADMIN_PASSWORD": {
+        "description": "Used once, to create your admin account on the site. Choose a long one."
+      },
+      "CF_API_TOKEN": {
+        "description": "Lets your index save its settings and update itself. Create one at [API Tokens](https://dash.cloudflare.com/profile/api-tokens) with the **Edit Cloudflare Workers** template and paste it here."
+      },
+      "DB": {
+        "description": "Database for your settings. Keep the suggested new one."
+      }
+    }
+  }
+}

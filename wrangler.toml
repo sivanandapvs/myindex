@@ -1,0 +1,15 @@
+name = "myindex"
+main = "src/worker.js"
+compatibility_date = "2026-12-10"
+
+# Storage is created and attached by itself on the first deploy (deploy button or `wrangler deploy`)
+[[d1_databases]]
+binding = "DB"
+database_name = "gdi"
+
+# Once a day: install a newer release, if automatic updates are switched on at /admin
+[triggers]
+crons = ["17 3 * * *"]
+
+[observability]
+enabled = true
