@@ -8,7 +8,7 @@ on:
       - "**"
   workflow_dispatch:
   schedule:
-    # Reconcile the destination periodically, including missed ref deletions.
+    # Reconcile refs periodically, including missed updates.
     - cron: "*/15 * * * *"
 
 permissions:
@@ -53,16 +53,18 @@ jobs:
           EOF
           chmod 700 "$RUNNER_TEMP/gitlab-askpass.sh"
 
-      - name: Push all branches and mirror branch deletions
+      - name: Synchronize all branches
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
           GIT_ASKPASS: ${{ runner.temp }}/gitlab-askpass.sh
           GIT_TERMINAL_PROMPT: "0"
         run: |
-          git push --force --prune gitlab \
+          # Do not prune yet: GitLab currently has master as its default branch.
+          # First push/update source branches without deleting that protected default.
+          git push --force gitlab \
             "+refs/heads/*:refs/heads/*"
 
-      - name: Push all tags and mirror tag deletions
+      - name: Synchronize all tags and tag deletions
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
           GIT_ASKPASS: ${{ runner.temp }}/gitlab-askpass.sh
