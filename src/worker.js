@@ -135,7 +135,7 @@ function htmlSafeJSON(obj) {
   return JSON.stringify(JSON.stringify(obj)).slice(1, -1).replace(/'/g, "\\'").replace(/</g, '\\u003c');
 }
 
-function html(current_drive_order = 0, model = {}, who) {
+function html(current_drive_order = 0, model = {}, who, url) {
   const ui = uiFor(who);
   return `<!DOCTYPE html>
 <html>
@@ -143,7 +143,7 @@ function html(current_drive_order = 0, model = {}, who) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0"/>
   <title>${authConfig.siteName}</title>
-  <meta name="robots" content="noindex" />
+  ${seoTags(url)}
   <link rel="icon" href="${uiConfig.favicon}" sizes="32x32">
   <script>try{document.documentElement.setAttribute('data-bs-theme',localStorage.getItem('gdi-theme')||'dark')}catch(_){}</script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
@@ -201,15 +201,15 @@ function busy(text) {
 addEventListener('pageshow', e => { if (e.persisted) busy(); });
 </script>`;
 
-function homepage(who) {
+function homepage(who, url) {
   const ui = uiFor(who);
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <title>${authConfig.siteName}</title>
-  <meta name="robots" content="noindex">
+  <title>${escapeHtml(seo.seo_title || authConfig.siteName)}</title>
+  ${seoTags(url)}
   <link rel="icon" href="${uiConfig.favicon}" sizes="32x32">
   <script>try{document.documentElement.setAttribute('data-bs-theme',localStorage.getItem('gdi-theme')||'dark')}catch(_){}</script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
@@ -319,11 +319,11 @@ function homepage(who) {
 // Google's "G", in its own colours, as its sign-in branding asks
 const GOOGLE_G = '<svg class="gdi-google-g" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
-const login_html = () => `<!DOCTYPE html>
+const login_html = url => `<!DOCTYPE html>
 <html><head>
   <meta charset="UTF-8">
   <title>Sign in \u2014 ${authConfig.siteName}</title>
-  <meta name="robots" content="noindex, nofollow">
+  ${seoTags(url)}
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <link rel="icon" href="${uiConfig.favicon}" sizes="32x32">
   <script>try{document.documentElement.setAttribute('data-bs-theme',localStorage.getItem('gdi-theme')||'dark')}catch(_){}</script>
@@ -768,7 +768,7 @@ async function login(url) {
   if (!(await userLoginPossible(url))) {
     return sharePage('Private website', '<div class="gdi-share-card"><h1>This is a private website.</h1><p>No Login is available.</p></div>', 401);
   }
-  let page = login_html().replace('<!--turnstile-->', turnstileWidget(url));
+  let page = login_html({ origin: url.origin, pathname: '/' }).replace('<!--turnstile-->', turnstileWidget(url));
   if (!(await hasPasskey('site'))) page = page.replace('id="btn-passkey"', '$& data-none');
   const extra = [
     DB && authConfig.email && '<a href="/forgot">Forgot password?</a>',
@@ -778,8 +778,10 @@ async function login(url) {
   ].filter(Boolean);
   if (extra.length) page = page.replace('</form>', () => `</form><p style="margin-top:14px;text-align:center">${extra.join(' · ')}</p>`);
   const offer = contactOpen(url) && !authConfig.msg_need_contact;
+  // search engines and link previews pass over a page that answers 401
+  const shown = (url.pathname === '/' || url.pathname === '/login') && (uiConfig.search_engines || seo.meta_tags || seo.seo_description || seo.seo_image);
   return new Response(offer ? page.replace('</form>', '</form><p style="margin-top:14px;text-align:center"><a href="/contact">Message the admin</a></p>') : page, {
-    status: 401,
+    status: shown ? 200 : 401,
     headers: {
       'Content-Type': 'text/html; charset=utf-8'
     }
@@ -813,6 +815,114 @@ const cleanLogo = value => {
   return /^https:\/\/[^\s"'()<>\\]{3,500}$/.test(text) ? text : '';
 };
 
+// Search engines and link previews. Only the listing, the home page and the sign-in page get any of
+// this; management pages only ever ask to be left out.
+let seo = {};
+const VERIFY_TAGS = { verify_google: 'google-site-verification', verify_bing: 'msvalidate.01', verify_yandex: 'yandex-verification', verify_baidu: 'baidu-site-verification', verify_pinterest: 'p:domain_verify', verify_facebook: 'facebook-domain-verification' };
+// what robots.txt keeps them away from; a moved admin address is never named, which would give it away
+const KEPT_OUT = ['/admin', '/setup', '/settings', '/account', '/signin/', '/signup', '/forgot', '/request', '/invite/', '/reset/', '/join', '/pay/', '/contact', '/chat', '/shares', '/upload/', '/rollback/', '/p/', '/f/', '/s/', '/download', '/push/', '/logout', '/google/', '/telegram/', '/player', '/findpath', '/fallback', '/__check'];
+const keptOut = path => KEPT_OUT.some(start => path.startsWith(start)) || /:(search|recent)/.test(path);
+const AI_CRAWLERS = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'anthropic-ai', 'Google-Extended', 'CCBot', 'PerplexityBot', 'Applebot-Extended', 'Bytespider', 'meta-externalagent', 'Amazonbot'];
+const NOINDEX = '<meta name="robots" content="noindex, nofollow">';
+
+// Only <meta> with a name, property or itemprop is kept, written out afresh: nothing that redirects
+// or runs can get into the pages this way.
+const cleanMeta = value => (String(value || '').slice(0, 8000).match(/<meta\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi) || []).map(tag => {
+  const found = {};
+  for (const [, key, double, single] of tag.matchAll(/\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) found[key.toLowerCase()] = double ?? single;
+  const kind = ['name', 'property', 'itemprop'].find(k => found[k]);
+  if (!kind || found.content === undefined) return '';
+  const plain = text => escapeHtml(text.replace(/&(quot|#34|#39|lt|gt|amp);/g, (_, e) => ({ quot: '"', '#34': '"', '#39': "'", lt: '<', gt: '>', amp: '&' })[e]));
+  return `<meta ${kind}="${plain(found[kind])}" content="${plain(found.content)}">`;
+}).filter(Boolean).slice(0, 30).join('\n');
+
+function cleanSeo(form) {
+  const webAddress = value => (/^https?:\/\//i.test(cleanLink(value)) ? cleanLink(value) : '');
+  // the code alone, or the whole tag as the search engine hands it out
+  const code = value => {
+    const text = String(value || '').trim();
+    const inside = text.startsWith('<') ? (/content\s*=\s*["']([^"']*)/i.exec(text) || [])[1] || '' : text;
+    return /^[\w+=/.:-]{4,200}$/.test(inside) ? inside : '';
+  };
+  let home = '';
+  try { home = webAddress(form.seo_url) && new URL(webAddress(form.seo_url)).origin; } catch (_) { home = ''; }
+  const handle = /^@?(\w{1,15})$/.exec(String(form.seo_twitter || '').trim());
+  return {
+    seo_title: cleanText(form.seo_title, 70),
+    seo_description: cleanText(form.seo_description, 300),
+    seo_keywords: cleanText(form.seo_keywords, 300),
+    seo_image: webAddress(form.seo_image),
+    seo_url: home,
+    seo_twitter: handle ? '@' + handle[1] : '',
+    ...Object.fromEntries(Object.keys(VERIFY_TAGS).map(key => [key, code(form[key])])),
+    meta_tags: cleanMeta(form.meta_tags),
+    robots_extra: String(form.robots_extra || '').split('\n').map(line => line.trim()).filter(line => /^((user-agent|allow|disallow|crawl-delay)\s*:|#)/i.test(line)).slice(0, 40).join('\n'),
+  };
+}
+
+// Without an address: a management page.
+function seoTags(url) {
+  if (!url) return NOINDEX;
+  const listed = Boolean(uiConfig.search_engines);
+  const site = seo.seo_url || url.origin;
+  const address = site + url.pathname;
+  const title = seo.seo_title || authConfig.siteName;
+  const description = seo.seo_description || `Files shared on ${authConfig.siteName}.`;
+  const image = seo.seo_image || (/^data:image\/(png|jpe?g|webp|gif);/.test(ownLogo) ? site + '/logo' : /^https?:.*\.(png|jpe?g|webp|gif)(\?|$)/i.test(ownLogo) ? ownLogo : '');
+  const robots = listed ? ['index, follow', uiConfig.no_image_index ? 'noimageindex' : 'max-image-preview:large', uiConfig.no_snippet && 'nosnippet'].filter(Boolean).join(', ') : 'noindex, nofollow';
+  const custom = seo.meta_tags || '';
+  const automatic = [
+    ['name', 'robots', robots],
+    ['name', 'description', description],
+    ['name', 'keywords', seo.seo_keywords],
+    ['property', 'og:type', 'website'],
+    ['property', 'og:site_name', authConfig.siteName],
+    ['property', 'og:title', title],
+    ['property', 'og:description', description],
+    ['property', 'og:url', address],
+    ['property', 'og:image', image],
+    ['name', 'twitter:card', seo.seo_image ? 'summary_large_image' : 'summary'],
+    ['name', 'twitter:site', seo.seo_twitter],
+    ...Object.entries(VERIFY_TAGS).map(([key, name]) => ['name', name, seo[key]]),
+  ];
+  // a tag of the owner's own takes the place of the automatic one
+  const tags = automatic.filter(([, name, content]) => content && !custom.includes(`="${name}" content=`))
+    .map(([kind, name, content]) => `<meta ${kind}="${name}" content="${escapeHtml(content)}">`);
+  if (custom) tags.push(custom);
+  if (listed) {
+    tags.push(`<link rel="canonical" href="${escapeHtml(address)}">`);
+    if (url.pathname === '/') tags.push(`<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: authConfig.siteName, url: site + '/', description }).replace(/</g, '\\u003c')}</script>`);
+  }
+  return tags.join('\n  ');
+}
+
+function robotsTxt(url) {
+  const lines = [];
+  if (uiConfig.block_ai) lines.push(...AI_CRAWLERS.map(name => 'User-agent: ' + name), 'Disallow: /', '');
+  lines.push('User-agent: *');
+  if (uiConfig.block_robots) lines.push('Disallow: /');
+  else lines.push('Allow: /', ...KEPT_OUT.map(path => 'Disallow: ' + path), 'Disallow: /*:search', 'Disallow: /*:recent');
+  if (seo.robots_extra) lines.push('', seo.robots_extra);
+  if (uiConfig.search_engines && !uiConfig.block_robots) lines.push('', `Sitemap: ${seo.seo_url || url.origin}/sitemap.xml`);
+  return new Response(lines.join('\n') + '\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}
+
+// The home page, and the top of each drive where anyone may open it
+function sitemap(url) {
+  if (!uiConfig.search_engines || uiConfig.block_robots) return new Response('Not found.', { status: 404 });
+  const site = seo.seo_url || url.origin;
+  const pages = ['/', ...(authConfig.enable_login ? [] : authConfig.roots.map((_, order) => `/${order}:/`))];
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(page => `<url><loc>${escapeHtml(site + page)}</loc></url>`).join('\n')}\n</urlset>\n`, { headers: { 'Content-Type': 'application/xml; charset=utf-8' } });
+}
+
+// The header says it for what has no <head>: files, and every page while listing is off
+function robotsHeader(response, path) {
+  if (response.status === 101 || response.headers.has('X-Robots-Tag') || (uiConfig.search_engines && !keptOut(path))) return response;
+  const marked = new Response(response.body, response);
+  marked.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return marked;
+}
+
 // start handlerequest
 async function handleRequest(request, event) {
   const region = request.headers.get('cf-ipcountry');
@@ -823,6 +933,8 @@ async function handleRequest(request, event) {
   const path = url.pathname;
   const hostname = url.hostname;
   if (path == '/logo') return logoResponse();
+  if (path == '/robots.txt') return robotsTxt(url);
+  if (path == '/sitemap.xml') return sitemap(url);
   if (path == '/sw.js') {
     let swResp = await fetch(cdn_base + '/sw.js');
     if (!swResp.ok) {
@@ -1217,7 +1329,7 @@ async function handleRequest(request, event) {
       const target = await pathForId(url.origin, raw_id, view_param === 'true' ? '?a=view' : '');
       return target && allowedAddress(who, target) ? Response.redirect(target, 302) : notFound();
     }
-    return new Response(homepage(who), {
+    return new Response(homepage(who, url), {
       status: 200,
       headers: { "content-type": "text/html;charset=UTF-8" },
     });
@@ -1233,7 +1345,7 @@ async function handleRequest(request, event) {
     const target = await pathForId(url.origin, id, view === 'true' ? '?a=view' : '');
     return target && allowedAddress(who, target) ? Response.redirect(target, 302) : notFound();
   } else if (path == '/') {
-    return new Response(homepage(who), {
+    return new Response(homepage(who, url), {
       status: 200,
       headers: {
         "content-type": "text/html;charset=UTF-8",
@@ -1400,7 +1512,7 @@ async function handleRequest(request, event) {
   if (path.slice(-1) == '/' || action != null) {
     return new Response(html(gd.order, {
       root_type: gd.root_type
-    }, who), {
+    }, who, url), {
       status: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8'
@@ -1422,7 +1534,7 @@ async function handleRequest(request, event) {
       return new Response(not_found, { status: 404, headers: { 'content-type': 'text/html;charset=UTF-8' } });
     }
     // a file asked for by its path is held to the same rules as its link
-    if (!mayOpen(who, file) || !(await folderAllowed(who, gd, path.replace(gd.url_path_prefix, '')))) {
+    if (!mayOpen(who, file) || !(await folderAllowed(who, gd, path.replace(gd.url_path_prefix, ''))) || !(await withinRole(who, gd, [file])).length) {
       return who.user ? new Response('Your account cannot download this file.', { status: 403 }) : login(url);
     }
     const counted = counting(who) ? await countDownload(request, who.user, who.role.daily_downloads, file.id) : null;
@@ -1447,8 +1559,8 @@ const allowedAddress = (who, address) => {
 // a path worked out from an id must be one this role may open
 async function onlyAllowedPath(who, response) {
   if (who.role.drives === 'all') return response;
-  const data = await response.clone().json().catch(() => null);
-  return data?.path && !allowedAddress(who, data.path) ? notFound() : response;
+  const address = response.headers.get('Location') || (await response.clone().json().catch(() => null))?.path;
+  return address && !allowedAddress(who, address) ? notFound() : response;
 }
 
 function enQuery(data) {
@@ -3163,6 +3275,11 @@ function applySettings(s, secrets) {
     // the address changes with the picture, so browsers may keep it for good
     logo: !s.logo ? '' : s.logo.startsWith('data:') ? `/logo?v=${s.logo.length}-${s.logo.slice(-12).replace(/\W/g, '')}` : s.logo,
     watermark: Boolean(s.watermark),
+    search_engines: Boolean(s.search_engines),
+    block_robots: Boolean(s.block_robots),
+    block_ai: Boolean(s.block_ai),
+    no_image_index: Boolean(s.no_image_index),
+    no_snippet: Boolean(s.no_snippet),
     company_name: s.company_name || 'gdi.js.org',
     company_link: s.company_link || 'https://gdi.js.org',
     contact_link: s.contact_link || '',
@@ -3192,6 +3309,7 @@ function applySettings(s, secrets) {
   blocked_asn.splice(0, blocked_asn.length, ...(s.blocked_asn || []));
   player_config.player = s.player || 'gdi';
   ownLogo = s.logo || '';
+  seo = cleanSeo(s);
   if (uiConfig.logo) uiConfig.favicon = uiConfig.logo;
   crypto_key = secrets.crypto_key || crypto_base_key;
   hmac_key = secrets.hmac_key || hmac_base_key;
@@ -4191,7 +4309,8 @@ async function principalFor(user, fresh) {
   if (row && !activeRow(row)) return { user: '', role: roles.public };
   // deleted, though the code still lets their browser in until it is updated
   if (!row && DB && authConfig.login_database.toLowerCase() === 'local' && !authConfig.users_list.some(u => u.username === user)) return { user: '', role: roles.public };
-  return { user, role: roles[row ? row.role : 'member'] || roles.viewer };
+  // a role that is gone (an old invitation, a plan) opens no drive
+  return { user, role: roles[row ? row.role : 'member'] || { ...roles.viewer, drives: [] } };
 }
 
 const canSee = (who, gd) => who.role.drives === 'all' || who.role.drives.includes(gd.root.id);
@@ -6121,6 +6240,11 @@ async function membersChange(form, manager, origin) {
   }
   if (form.action === 'role-delete') {
     const rest = { ...now.roles };
+    if (!builtInRoles()[form.id] && Array.isArray(rest[form.id]?.drives)) {
+      // they would become viewers, who see the names in every drive
+      const held = await DB.prepare('SELECT COUNT(*) AS n FROM gdi_users WHERE role = ?').bind(String(form.id)).first();
+      if (held.n) throw new Error(`This role keeps ${held.n === 1 ? 'one person' : held.n + ' people'} to certain drives. Give them another role first, so that deleting it does not open more to them.`);
+    }
     delete rest[form.id];
     await dbPut('roles', JSON.stringify(rest));
     // people of a role that is gone see names only, until given another
@@ -6488,7 +6612,7 @@ async function handleUpload(request, url, user, event) {
 const PASS_DAYS = 30;
 const CHECK_BITS = 15; // about a second of work for a browser
 const AUTOMATED = /headless|bot\b|crawl|spider|curl|wget|python|scrapy|httpclient|go-http|node-fetch|axios/i;
-const needsCheck = path => !/^\/(f\/|s\/|p\/|push\/image\/|player$|sw\.js$|logo$|logout$|google\/callback$|favicon\.ico$|robots\.txt$)/.test(path);
+const needsCheck = path => !/^\/(f\/|s\/|p\/|push\/image\/|player$|sw\.js$|logo$|logout$|google\/callback$|favicon\.ico$|robots\.txt$|sitemap\.xml$)/.test(path);
 
 const passMac = (request, expires, print) => genIntegrity(`pass|${expires}|${print}|${request.headers.get('User-Agent') || ''}`);
 
@@ -6733,7 +6857,7 @@ const cacheMinutesOf = value => (value === undefined || value === '' || !Number.
 const cleanText = (v, max = 120) => String(v || '').replace(/[<>"`\\]/g, '').trim().slice(0, max);
 const cleanLink = v => (/^(https?:\/\/|mailto:)[^\s<>"'`\\]+$/i.test(String(v || '').trim()) ? String(v).trim() : '');
 
-const FEATURE_SWITCHES = ['watermark', 'search_all_drives', 'google_login', 'single_session', 'ip_changed_action', 'enable_ip_lock', 'disable_anonymous_download', 'direct_link_protection', 'push', 'telegram', 'tg_link', 'acc_2fa', 'acc_passkeys', 'acc_password', 'acc_email', 'acc_history', 'acc_delete', 'msg_need_contact', 'convert', 'delete_files', 'delete_folders', 'delete_forever', 'public_links', 'deep_search', 'tg_signins', 'tg_updates', 'tg_errors', 'tg_daily', 'tg_contact', 'tg_chat', 'tg_uploads', 'email', 'mail_signins', 'mail_updates', 'mail_errors', 'mail_daily', 'mail_contact', 'mail_uploads', 'activity_log', 'download_counter', 'access_requests', 'paid', 'paypal_sandbox', 'login_to_download', 'browser_check', 'short_links', 'disable_audio_download', 'display_download', 'file_details', 'allow_selecting_files', 'render_head_md', 'render_readme_md', 'show_quota', 'hide_footer', 'debug_mode', 'enable_password_file_verify'];
+const FEATURE_SWITCHES = ['search_engines', 'block_robots', 'block_ai', 'no_image_index', 'no_snippet', 'watermark', 'search_all_drives', 'google_login', 'single_session', 'ip_changed_action', 'enable_ip_lock', 'disable_anonymous_download', 'direct_link_protection', 'push', 'telegram', 'tg_link', 'acc_2fa', 'acc_passkeys', 'acc_password', 'acc_email', 'acc_history', 'acc_delete', 'msg_need_contact', 'convert', 'delete_files', 'delete_folders', 'delete_forever', 'public_links', 'deep_search', 'tg_signins', 'tg_updates', 'tg_errors', 'tg_daily', 'tg_contact', 'tg_chat', 'tg_uploads', 'email', 'mail_signins', 'mail_updates', 'mail_errors', 'mail_daily', 'mail_contact', 'mail_uploads', 'activity_log', 'download_counter', 'access_requests', 'paid', 'paypal_sandbox', 'login_to_download', 'browser_check', 'short_links', 'disable_audio_download', 'display_download', 'file_details', 'allow_selecting_files', 'render_head_md', 'render_readme_md', 'show_quota', 'hide_footer', 'debug_mode', 'enable_password_file_verify'];
 const listOf = value => String(value || '').split(/[\s,]+/).filter(Boolean);
 
 // Returns the settings to keep (not secret) and the secrets to replace
@@ -6747,6 +6871,7 @@ function fromForm(form, old, secrets) {
     private: Boolean(form.private),
     cors: Boolean(form.cors),
     logo: cleanLogo(form.logo),
+    ...cleanSeo(form),
     player: ['gdi', 'videojs', 'plyr', 'dplayer'].includes(form.player) ? form.player : 'gdi',
     company_name: cleanText(form.company_name),
     company_link: cleanLink(form.company_link),
@@ -7736,6 +7861,51 @@ const admin_form = `
     <label class="gdi-check"><input type="checkbox" id="cors"> CORS: let players on other sites read file links</label>
   </section>
 
+  <section class="gdi-admin-card" id="s-seo">
+    <h2>SEO</h2>
+    <p class="gdi-admin-help">For the home page, folders and the sign-in page. Admin, account and other management pages are always kept out. Search engines see what a visitor who is not signed in sees: on a private site, only the sign-in page. “Check the browser” under Security keeps them, and link previews, out. Press Process to apply.</p>
+    <h3 class="gdi-group">Search engines and robots</h3>
+    <label class="gdi-check"><input type="checkbox" id="search_engines"> Let search engines list this site (adds a sitemap)</label>
+    <label class="gdi-check"><input type="checkbox" id="block_robots"> Ask all robots not to visit at all (robots.txt)</label>
+    <label class="gdi-check"><input type="checkbox" id="block_ai"> Ask AI crawlers not to visit (GPTBot, ClaudeBot, Google-Extended and others)</label>
+    <label class="gdi-check"><input type="checkbox" id="no_image_index"> Keep pictures out of image search</label>
+    <label class="gdi-check"><input type="checkbox" id="no_snippet"> No text snippets under search results</label>
+    <p class="gdi-admin-help"><a href="/robots.txt" target="_blank" rel="noopener">See robots.txt</a> · <a href="/sitemap.xml" target="_blank" rel="noopener">See the sitemap</a></p>
+    <label class="gdi-field-label" for="robots_extra">More lines for robots.txt</label>
+    <textarea class="gdi-field-input" id="robots_extra" rows="3" spellcheck="false" placeholder="Disallow: /0:/drafts/"></textarea>
+    <h3 class="gdi-group">How it looks in results and shared links</h3>
+    <p class="gdi-admin-help">Description, Open Graph and Twitter tags are added for you from these. Leave any empty to use the site name.</p>
+    <label class="gdi-field-label" for="seo_title">Title (up to 70 characters)</label>
+    <input class="gdi-field-input" id="seo_title" spellcheck="false">
+    <label class="gdi-field-label" for="seo_description">Description (up to 300 characters)</label>
+    <input class="gdi-field-input" id="seo_description" spellcheck="false">
+    <label class="gdi-field-label" for="seo_keywords">Keywords, separated by commas</label>
+    <input class="gdi-field-input" id="seo_keywords" spellcheck="false">
+    <label class="gdi-field-label" for="seo_image">Preview picture (https address of a PNG or JPG, 1200×630 is best)</label>
+    <input class="gdi-field-input" id="seo_image" spellcheck="false" placeholder="https://…">
+    <label class="gdi-field-label" for="seo_twitter">X (Twitter) name</label>
+    <input class="gdi-field-input" id="seo_twitter" spellcheck="false" placeholder="@yourname">
+    <label class="gdi-field-label" for="seo_url">Main address of the site, if it answers on more than one</label>
+    <input class="gdi-field-input" id="seo_url" spellcheck="false" placeholder="https://files.example.com">
+    <h3 class="gdi-group">Prove the site is yours</h3>
+    <p class="gdi-admin-help">Paste the code, or the whole meta tag, that each service gives you.</p>
+    <label class="gdi-field-label" for="verify_google">Google Search Console</label>
+    <input class="gdi-field-input" id="verify_google" spellcheck="false">
+    <label class="gdi-field-label" for="verify_bing">Bing Webmaster Tools</label>
+    <input class="gdi-field-input" id="verify_bing" spellcheck="false">
+    <label class="gdi-field-label" for="verify_yandex">Yandex Webmaster</label>
+    <input class="gdi-field-input" id="verify_yandex" spellcheck="false">
+    <label class="gdi-field-label" for="verify_baidu">Baidu</label>
+    <input class="gdi-field-input" id="verify_baidu" spellcheck="false">
+    <label class="gdi-field-label" for="verify_pinterest">Pinterest</label>
+    <input class="gdi-field-input" id="verify_pinterest" spellcheck="false">
+    <label class="gdi-field-label" for="verify_facebook">Facebook (Meta) domain</label>
+    <input class="gdi-field-input" id="verify_facebook" spellcheck="false">
+    <h3 class="gdi-group">Your own meta tags</h3>
+    <label class="gdi-field-label" for="meta_tags">One per line</label>
+    <textarea class="gdi-field-input" id="meta_tags" rows="5" spellcheck="false" placeholder="&lt;meta name=&quot;author&quot; content=&quot;Your name&quot;&gt;"></textarea>
+    <p class="gdi-admin-help">Only &lt;meta&gt; tags with a name, property or itemprop are kept. One with the same name as an automatic tag replaces it.</p>
+  </section>
   <section class="gdi-admin-card" id="s-selfservice">
     <h2>What members can do</h2>
     <p class="gdi-admin-help">Each part of a member’s Account page. Linking Telegram is under Telegram. You yourself always have two-factor codes and passkeys.</p>
@@ -7949,6 +8119,7 @@ const admin_form = `
 <section class="gdi-admin-card" id="s-roles">
   <h2>Roles</h2>
   <p class="gdi-admin-help">What each kind of person may see and do, drive by drive. Without “Download and preview” they see names and details only.</p>
+  <p class="gdi-admin-help">To lock someone to one folder: add the folder under Drives (kind “Folder”), make a role with only it ticked, and give them that role. Nothing above or beside it opens for them. Then press “Update code now”, so that it counts at once.</p>
   <div id="roles"></div>
   <p><button class="gdi-btn gdi-btn-ghost" type="button" id="r_new">New role</button></p>
 </section>
@@ -8020,7 +8191,7 @@ const admin_form = `
 ${PASSKEY_JS}
 ${SECURITY_JS}
 const $ = id => document.getElementById(id);
-const texts = ['logo', 'siteName', 'client_id', 'player', 'company_name', 'company_link', 'contact_link', 'telegram_chat_id', 'file_link_expiry', 'upload_max_mb', 'cache_minutes', 'upload_chunk_mb', 'email_to', 'email_from', 'email_from_name', 'email_reply_to', 'paid_plans', 'razorpay_key_id', 'paypal_client_id', 'owner_emails', 'google_emails', 'blocked_region', 'blocked_asn'];
+const texts = ['meta_tags', 'robots_extra', 'seo_title', 'seo_description', 'seo_keywords', 'seo_image', 'seo_url', 'seo_twitter', 'verify_google', 'verify_bing', 'verify_yandex', 'verify_baidu', 'verify_pinterest', 'verify_facebook', 'logo', 'siteName', 'client_id', 'player', 'company_name', 'company_link', 'contact_link', 'telegram_chat_id', 'file_link_expiry', 'upload_max_mb', 'cache_minutes', 'upload_chunk_mb', 'email_to', 'email_from', 'email_from_name', 'email_reply_to', 'paid_plans', 'razorpay_key_id', 'paypal_client_id', 'owner_emails', 'google_emails', 'blocked_region', 'blocked_asn'];
 const secrets = ['client_secret', 'telegram_token', 'resend_key', 'razorpay_secret', 'paypal_secret', 'refresh_token', 'service_account_json', 'users'];
 const checks = ['private', 'display_size', 'display_time', 'disable_video_download', 'cors', 'auto_update', ${FEATURE_SWITCHES.map(k => `'${k}'`).join(', ')}];
 // switched on in a new setup; the others restrict something and start off
@@ -8331,6 +8502,7 @@ const TABS = [
   ['drives', 'Drives', ['s-drives'], 'hdd-stack', 'Files', 'Choose which drives and folders appear, and in what order.'],
   ['uploads', 'Uploads', ['s-upload', 's-delete'], 'cloud-arrow-up', 'Files', 'Uploading, converting and deleting.'],
   ['site', 'Site', ['s-site'], 'window', 'Your site', 'Name, access, what visitors see and how search works.'],
+  ['seo', 'SEO', ['s-seo'], 'search', 'Your site', 'Search engines, robots.txt and how shared links look.'],
   ['security', 'Security', ['s-security', 's-links', 's-public', 's-address'], 'shield-lock', 'Your site', 'Bot checks, sign-in, file links and the panel address.'],
   ['members', 'Members', ['s-members', 's-roles', 's-selfservice'], 'people', 'People', 'Who can sign in and what they may do.'],
   ['pay', 'Payments', ['s-pay'], 'credit-card', 'People', 'Sell access with Razorpay or PayPal.'],
@@ -9102,7 +9274,7 @@ export default {
         return await rollbackPage(request);
       }
       await prepare(env, request);
-      return await handleRequest(request, ctx);
+      return robotsHeader(await handleRequest(request, ctx), new URL(request.url).pathname);
     } catch (err) {
       console.error(err.stack);
       ctx.waitUntil(alertAdmin('crash', 'The site hit an error: ' + String(err.message).slice(0, 300)));

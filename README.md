@@ -879,6 +879,8 @@ Serves the service worker script for offline support (fetched from CDN). Non-cri
 - **Passwordless admin:** switch your password off once a passkey or owner Google sign-in is set up.
 - **Photos:** zoom in and out by buttons, wheel, pinch or double tap. A tap or click leaves only the photo on screen. The next and previous photo, and song, are fetched ahead.
 - **Your own logo** (Settings → Site), with an optional watermark of it behind every page. The shipped one is `assets/logo.svg`.
+- **SEO** (Settings → SEO): a switch that lets search engines list the site (off by default), description, Open Graph and Twitter tags added for you, verification codes for Google, Bing and others, your own meta tags, `robots.txt` with switches to keep out all robots or AI crawlers, and a sitemap. Admin and account pages are always kept out.
+- **Folder-only access**: add a folder under Drives and give a role just that folder; its people cannot reach anything above or beside it. Fixes: a shortcut inside the folder could download a file outside it by its path, `findpath` could reveal outside names, and deleting such a role turned its people into viewers of every drive.
 - **Past searches** are kept in your browser and offered under the search box.
 - **Settings panel and your own Settings page** redesigned: a grouped menu and clear sections.
 - Browsers no longer offer saved passwords on search and other boxes that are not for signing in.
