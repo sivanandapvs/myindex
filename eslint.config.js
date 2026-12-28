@@ -24,7 +24,8 @@ module.exports = [
     },
     rules,
   },
-  { files: ['assets/motion.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser } }, rules },
+  { files: ['assets/i18n/*.js'], languageOptions: { sourceType: 'script', globals: { gdiWords: 'readonly' } } },
+  { files: ['assets/motion.js', 'assets/i18n.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser } }, rules },
   { files: ['sw.js'], languageOptions: { sourceType: 'script', globals: { ...globals.serviceworker } }, rules },
   { files: ['scripts/*.js', 'eslint.config.js'], languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } }, rules },
 ];

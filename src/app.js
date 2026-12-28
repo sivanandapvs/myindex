@@ -781,6 +781,7 @@ function list(path, id = '', fallback = false) {
     $('#content').html(containerContent);
     initGallery();
     if (window.UI?.uploads) addUploadButton().then(addConvertButton);
+    addFolderButton();
 
     const password = localStorage.getItem('password' + path);
 
@@ -1234,7 +1235,7 @@ function append_files_to_list(path, files) {
   <span class="gdi-row-name">${escHtml(item.name)}</span>
   <span class="gdi-row-size"></span>
   <span class="gdi-row-date">${UI.display_time ? item['modifiedTime'] : ''}</span>
-  <span class="gdi-row-acts">${publishButton(item)}${removeButton(item, true)}</span>
+  <span class="gdi-row-acts">${favButton(p, item.name, true)}${publishButton(item)}${organiseButtons(item, true)}${removeButton(item, true)}</span>
 </a>`;
         } else {
             const rawSize = Number(item.size);
@@ -1275,7 +1276,9 @@ function append_files_to_list(path, files) {
   <span class="gdi-row-acts">
     ${UI.allow_selecting_files ? `<button class="gdi-act-btn" onclick="copyShareUrl(this.closest('.gdi-row').querySelector('.gdi-row-name').href)" title="Copy link" aria-label="Copy link"><i class="bi bi-link-45deg"></i></button>` : ''}
     ${gdocType ? exportLinks : (UI.display_download && link ? `<a class="gdi-act-btn" href="${link}" title="Download" aria-label="Download"><i class="bi bi-download"></i></a>` : '')}
+    ${favButton(pn, item.name, false)}
     ${publishButton(item)}
+    ${organiseButtons(item, false)}
     ${removeButton(item, false)}
   </span>
 </div>`;
@@ -1777,6 +1780,7 @@ function dispatchFileView(obj, cookie_folder_id) {
     addPublishButton(obj);
     addRemoveButton(obj);
     addShortLinkButton(obj);
+    addFavouriteButton(obj);
 }
 
 // beside the size, when the counter is on
@@ -1945,6 +1949,115 @@ function removeButton(item, isFolder) {
     const folder = isFolder && !item.own;
     if (!(folder ? UI.remove?.folders : UI.remove?.files)) return '';
     return `<button type="button" class="gdi-act-btn gdi-act-remove" data-remove="${escHtml(item.own || item.id)}" data-label="${escHtml(item.name)}" data-kind="${folder ? 'folder' : item.own ? 'shortcut' : 'file'}" title="Delete" aria-label="Delete ${escHtml(item.name)}"><i class="bi bi-trash3" aria-hidden="true"></i></button>`;
+}
+
+// ============================================================================
+// NEW FOLDER, RENAME, MOVE: offered only when the admin switched it on and the role allows it
+// ============================================================================
+function organiseButtons(item, isFolder) {
+    if (!UI.organise || window.location.pathname === '/fallback') return '';
+    const data = `data-id="${escHtml(item.own || item.id)}" data-label="${escHtml(item.name)}"`;
+    return `<button type="button" class="gdi-act-btn" data-organise="rename" ${data} title="Rename" aria-label="Rename ${escHtml(item.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`
+        + `<button type="button" class="gdi-act-btn" data-organise="move" ${data}${isFolder && !item.own ? ' data-folder' : ''} title="Move" aria-label="Move ${escHtml(item.name)}"><i class="bi bi-folder-symlink" aria-hidden="true"></i></button>`;
+}
+
+async function organise(body) {
+    const folder = folderOfPage(false);
+    const drive = '/' + window.current_drive_order + ':';
+    const r = await fetch(drive + 'organise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, path: folder, password: localStorage.getItem('password' + drive + folder) || '', toPassword: body.to ? localStorage.getItem('password' + drive + body.to) || '' : '' })
+    });
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok || !res.ok) throw new Error(res.message || 'That did not work. Try again.');
+    await clearCache();
+    window.location.reload();
+}
+
+// a small box with one question; resolves to what was entered, or '' when closed
+function askBox(title, inner, start) {
+    const box = document.createElement('dialog');
+    box.className = 'gdi-remove-box';
+    box.innerHTML = `<h2></h2><form method="dialog">${inner}<div class="gdi-remove-actions"><button type="button" class="gdi-btn gdi-btn-ghost" data-close>Cancel</button><button class="gdi-btn gdi-btn-primary" value="ok">OK</button></div></form>`;
+    box.querySelector('h2').textContent = title;
+    document.body.appendChild(box);
+    box.querySelector('[data-close]').onclick = () => box.close();
+    box.showModal();
+    start?.(box);
+    return new Promise(done => box.addEventListener('close', () => {
+        box.remove();
+        done(box.returnValue === 'ok' ? box.querySelector('input').value.trim() : '');
+    }));
+}
+
+const askName = (title, value) => askBox(title, '<input class="gdi-field-input" type="text" name="itemname" autocomplete="off" maxlength="200" required aria-label="Name">', box => {
+    const input = box.querySelector('input');
+    input.value = value;
+    input.focus();
+    // the ending of a file's name is usually kept
+    input.setSelectionRange(0, value.lastIndexOf('.') > 0 ? value.lastIndexOf('.') : value.length);
+});
+
+// folders of this drive, walked one at a time; the answer is the path of the one shown
+function askFolder(name, skip) {
+    const drive = '/' + window.current_drive_order + ':';
+    return askBox(`Move “${name}” to…`, '<input type="hidden" name="to" value="/"><p class="gdi-move-where"></p><ul class="gdi-move-list"></ul>', box => {
+        const list = box.querySelector('ul');
+        box.querySelector('[value="ok"]').textContent = 'Move here';
+        let asked = 0;
+        const show = async path => {
+            const turn = ++asked;
+            box.querySelector('input').value = path;
+            box.querySelector('.gdi-move-where').textContent = decodeURIComponent(path);
+            list.textContent = 'Loading…';
+            const files = await folderFiles(drive + path).catch(() => []);
+            if (turn !== asked) return;
+            list.textContent = '';
+            const entry = (label, icon, to) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.innerHTML = `<i class="bi ${icon}" aria-hidden="true"></i> `;
+                button.append(label);
+                button.onclick = () => show(to);
+                if (icon === 'bi-folder-fill') button.setAttribute('data-no-i18n', '');
+                list.appendChild(document.createElement('li')).appendChild(button);
+            };
+            if (path !== '/') entry('Up one folder', 'bi-arrow-90deg-up', path.replace(/[^/]+\/$/, ''));
+            files.filter(f => f.mimeType === 'application/vnd.google-apps.folder' && !(skip && path === folderOfPage(false) && f.name === skip))
+                .forEach(f => entry(f.name, 'bi-folder-fill', path + encodeURIComponent(f.name) + '/'));
+            if (!list.children.length) list.textContent = 'No folders in here.';
+        };
+        show('/');
+    });
+}
+
+document.addEventListener('click', async event => {
+    const button = event.target.closest?.('[data-organise]');
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { organise: action, id, label } = button.dataset;
+    try {
+        if (action === 'folder') {
+            const name = await askName('New folder', '');
+            if (name) await organise({ action, name });
+        } else if (action === 'rename') {
+            const name = await askName('Rename', label);
+            if (name && name !== label) await organise({ action, id, name });
+        } else {
+            const to = await askFolder(label, button.hasAttribute('data-folder') ? label : '');
+            if (to) await organise({ action, id, to });
+        }
+    } catch (error) {
+        window.alert(error.message);
+    }
+}, true);
+
+function addFolderButton() {
+    const toolbar = document.querySelector('.gdi-toolbar');
+    if (!UI.organise || !toolbar || toolbar.querySelector('[data-organise="folder"]') || window.location.pathname === '/fallback') return;
+    toolbar.insertAdjacentHTML('beforeend', '<button type="button" class="gdi-btn gdi-btn-ghost" data-organise="folder" title="New folder" aria-label="New folder"><i class="bi bi-folder-plus" aria-hidden="true"></i> <span>New folder</span></button>');
 }
 
 function addRemoveButton(obj) {
@@ -2724,6 +2837,7 @@ function file_video(name, encoded_name, size, poster, url, mimeType, file_id, co
         if (player_config.player === 'gdi') {
             // Self-hosted GDI Player, in a frame so its styles and scripts stay apart from the page
             const p = new URLSearchParams({ embed: '1', v: new URL(url, window.location.origin).href, n: name, k: name + '|' + size });
+            if (window.gdiPlayNext) p.set('auto', '1');
             if (subtitles.length) p.set('sub', new URL(subtitles[0].url, window.location.origin).href);
             playerHtml = `<iframe src="/player#${p}" title="Video player" style="display:block;width:100%;aspect-ratio:16/9;min-height:220px;border:0" allow="autoplay; fullscreen; picture-in-picture; screen-wake-lock" allowfullscreen></iframe>`;
         } else if (player_config.player === 'plyr') {
@@ -2757,6 +2871,11 @@ function file_video(name, encoded_name, size, poster, url, mimeType, file_id, co
         name, size, bodyHtml, footerHtml
     ));
     coverUntilReady(document.querySelector('#content .gdi-player-wrap'));
+    if (window.gdiPlayNext && player_config.player !== 'gdi') {
+        // the other players start once their video is there
+        document.querySelector('#content .gdi-player-wrap').addEventListener('loadedmetadata', e => e.target.play?.().catch(() => {}), { capture: true, once: true });
+    }
+    window.gdiPlayNext = false;
 
     if (player_css) {
         const link = document.createElement('link');
@@ -3154,6 +3273,114 @@ function fetchQuota() {
 }
 
 // ============================================================================
+// LIBRARY: favourites and what is half watched, kept in this browser for each account
+// ============================================================================
+const libraryKey = what => 'gdi-' + what + ':' + (UI.me || '');
+function libraryRead(what) {
+    try { return JSON.parse(localStorage.getItem(libraryKey(what))) || []; } catch (_) { return []; }
+}
+function libraryWrite(what, entries) {
+    try { localStorage.setItem(libraryKey(what), JSON.stringify(entries.slice(0, what === 'favs' ? 200 : 30))); } catch (_) {}
+}
+const plainName = url => { try { return decodeURIComponent(url.replace(/\?a=view$/, '').replace(/\/$/, '').split('/').pop()); } catch (_) { return ''; } };
+
+function favButton(url, name, isFolder) {
+    if (window.location.pathname === '/fallback') return '';
+    const on = libraryRead('favs').some(f => f.u === url);
+    const label = on ? 'Remove from favourites' : 'Add to favourites';
+    return `<button type="button" class="gdi-act-btn gdi-act-fav" data-fav="${escHtml(url)}" data-label="${escHtml(name)}"${isFolder ? ' data-folder' : ''} aria-pressed="${on}" title="${label}" aria-label="${label}"><i class="bi ${on ? 'bi-star-fill' : 'bi-star'}" aria-hidden="true"></i></button>`;
+}
+
+document.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-fav]');
+    if (!button) return;
+    event.preventDefault(); // a folder's row is itself a link
+    event.stopPropagation();
+    const url = button.dataset.fav;
+    const on = !libraryRead('favs').some(f => f.u === url);
+    const rest = libraryRead('favs').filter(f => f.u !== url);
+    libraryWrite('favs', on ? [{ u: url, n: button.dataset.label, d: button.hasAttribute('data-folder') }, ...rest] : rest);
+    button.setAttribute('aria-pressed', on);
+    button.title = on ? 'Remove from favourites' : 'Add to favourites';
+    button.setAttribute('aria-label', button.title);
+    button.querySelector('i').className = 'bi ' + (on ? 'bi-star-fill' : 'bi-star');
+    showToast(on ? 'Added to favourites' : 'Removed from favourites');
+}, true);
+
+function addFavouriteButton(obj) {
+    const header = document.querySelector('#content .gdi-file-header');
+    if (header && obj.name) header.insertAdjacentHTML('beforeend', favButton(window.location.pathname + '?a=view', obj.name, false));
+}
+
+// called while a video or a long recording plays
+function noteWatching(media) {
+    const long = media.tagName === 'AUDIO' ? 600 : 60;
+    if (window.location.pathname === '/fallback' || !(media.duration > long) || !isFinite(media.duration) || media.currentTime < 10) return;
+    // the small bar plays on while other pages are open: only the file's own page counts
+    if (!/[?&]a=view/.test(window.location.search)) return;
+    const url = window.location.pathname + '?a=view';
+    const rest = libraryRead('watching').filter(w => w.u !== url);
+    const done = media.currentTime > media.duration - Math.max(30, media.duration * 0.05);
+    libraryWrite('watching', done ? rest : [{ u: url, n: plainName(url), at: Math.floor(media.currentTime), dur: Math.floor(media.duration) }, ...rest]);
+}
+
+// ── The next episode ──
+const nextAllowed = () => UI.next_episode && localStorage.getItem('gdi-autonext') !== 'off';
+
+async function offerNextEpisode() {
+    const wrap = document.querySelector('#content .gdi-player-wrap');
+    if (!wrap || !nextAllowed() || wrap.querySelector('.gdi-next') || window.location.pathname === '/fallback') return;
+    const here = window.location.pathname;
+    const folder = here.slice(0, here.lastIndexOf('/') + 1);
+    const files = await folderFiles(folder).catch(() => []);
+    const videos = files.filter(f => f.link && (isFileType(f.fileExtension, 'video') || String(f.mimeType).startsWith('video/')))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    const at = videos.findIndex(f => f.name === plainName(here));
+    const next = at >= 0 && videos[at + 1];
+    if (!next || window.location.pathname !== here || wrap.querySelector('.gdi-next')) return;
+    const card = document.createElement('div');
+    card.className = 'gdi-next';
+    card.innerHTML = '<p>Next in <b class="gdi-next-time">8</b>s</p><strong></strong><div><button type="button" class="gdi-btn gdi-btn-primary">Play now</button> <button type="button" class="gdi-btn gdi-btn-ghost">Cancel</button></div>';
+    card.querySelector('strong').textContent = next.name;
+    wrap.append(card);
+    let left = 8;
+    const stop = () => { clearInterval(timer); card.remove(); };
+    const go = () => {
+        stop();
+        window.gdiPlayNext = true;
+        history.pushState({}, '', folder + encodeURIComponent(next.name) + '?a=view');
+        render(window.location.pathname);
+    };
+    const timer = setInterval(() => {
+        if (!card.isConnected) return clearInterval(timer);
+        card.querySelector('b').textContent = --left;
+        if (left <= 0) go();
+    }, 1000);
+    const [now, cancel] = card.querySelectorAll('button');
+    now.onclick = go;
+    cancel.onclick = stop;
+}
+// the pages replaced above are not the ones the browser remembers
+window.addEventListener('popstate', () => window.location.reload());
+
+// videos in this page's own players
+document.addEventListener('ended', e => {
+    if (e.target.tagName !== 'VIDEO') return;
+    noteWatching(e.target);
+    offerNextEpisode();
+}, true);
+// GDI Player sits in a frame of this site: it is asked from here
+setInterval(() => {
+    const player = document.querySelector('#content iframe[src^="/player"]')?.contentDocument?.querySelector('movi-player');
+    if (!player) return;
+    if (!player.dataset.watched) {
+        player.dataset.watched = '1';
+        player.addEventListener('ended', () => { noteWatching(player); offerNextEpisode(); });
+    }
+    if (!player.paused) noteWatching(player);
+}, 5000);
+
+// ============================================================================
 // RESUME: videos in the other players and long recordings go on where they stopped
 // (GDI Player does this on its own)
 // ============================================================================
@@ -3182,6 +3409,7 @@ function fetchQuota() {
     const written = new WeakMap();
     document.addEventListener('timeupdate', e => {
         const m = e.target, key = keyOf(m);
+        if (key && Math.abs(m.currentTime - (written.get(m) || 0)) >= 5) noteWatching(m);
         if (!key || m.currentTime < 5 || Math.abs(m.currentTime - (written.get(m) || 0)) < 5) return;
         written.set(m, m.currentTime);
         keep(key, m.currentTime > m.duration - 30 ? 0 : Math.floor(m.currentTime));

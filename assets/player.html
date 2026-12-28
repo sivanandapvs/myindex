@@ -171,7 +171,7 @@ $('logbtn').onclick=()=>{const b=$('logbox');b.hidden=!b.hidden;b.scrollTop=b.sc
 const q=new URLSearchParams(location.search);new URLSearchParams(location.hash.slice(1)).forEach((v,k)=>q.set(k,v));
 const link=q.get('v')||'';
 if(q.get('embed')==='1'||(link&&window.top!==window))document.body.classList.add('embed');
-if(isLink(link))open(link,q.get('n')||linkName(link),{key:q.get('k')||'',start:+q.get('t')||0,sub:isLink(q.get('sub')||'')?q.get('sub'):''});
+if(isLink(link))open(link,q.get('n')||linkName(link),{key:q.get('k')||'',start:+q.get('t')||0,auto:q.get('auto')==='1',sub:isLink(q.get('sub')||'')?q.get('sub'):''});
 else if(q.get('s'))unseal(q.get('s')).then(u=>{if(isLink(u)){$('url').value=u;open(u,linkName(u))}}).catch(()=>{$('msg').textContent='The saved link in this address is not valid.'});
 addEventListener('hashchange',()=>location.reload());
 </script></body></html>

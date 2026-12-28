@@ -123,6 +123,13 @@ if (environment === 'local') {
 const css_file = environment === 'local' ? 'http://127.0.0.1:5500/assets/gdi.css' : cdn_base + '/assets/gdi.min.css';
 
 const motion_js_file = environment === 'local' ? 'http://127.0.0.1:5500/assets/motion.js' : cdn_base + '/assets/motion.js';
+// the visitor pages' languages, each under its own name; the words are in assets/i18n
+const LANGUAGES = [['en', 'English'], ['hi', 'हिन्दी', 'Hindi'], ['bn', 'বাংলা', 'Bengali'], ['mr', 'मराठी', 'Marathi'], ['te', 'తెలుగు', 'Telugu'],
+  ['ta', 'தமிழ்', 'Tamil'], ['gu', 'ગુજરાતી', 'Gujarati'], ['ur', 'اردو', 'Urdu'], ['kn', 'ಕನ್ನಡ', 'Kannada'], ['ml', 'മലയാളം', 'Malayalam'],
+  ['pa', 'ਪੰਜਾਬੀ', 'Punjabi'], ['zh', '简体中文', 'Chinese'], ['es', 'Español', 'Spanish'], ['ar', 'العربية', 'Arabic'], ['fr', 'Français', 'French'],
+  ['pt', 'Português', 'Portuguese'], ['ru', 'Русский', 'Russian'], ['id', 'Bahasa Indonesia', 'Indonesian'], ['de', 'Deutsch', 'German'],
+  ['ja', '日本語', 'Japanese'], ['tr', 'Türkçe', 'Turkish'], ['ko', '한국어', 'Korean'], ['vi', 'Tiếng Việt', 'Vietnamese'], ['it', 'Italiano', 'Italian']];
+const i18n_js_file = environment === 'local' ? 'http://127.0.0.1:5500/assets/i18n.js' : cdn_base + '/assets/i18n.js';
 const player_html_file = environment === 'local' ? 'http://127.0.0.1:5500/assets/player.html' : cdn_base + '/assets/player.html';
 
 const escapeHtml = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -261,6 +268,36 @@ function homepage(who, url) {
           <button type="button" data-view="grid" title="Tiles" aria-label="Tiles"><i class="bi bi-grid" aria-hidden="true"></i></button>
         </div>
       </div>
+      <div id="library"></div>
+      <script>
+        // what this browser remembers for this account, of drives that may still be opened
+        (function () {
+          const box = document.getElementById('library');
+          const read = key => { try { return JSON.parse(localStorage.getItem(key)) || []; } catch (_) { return []; } };
+          const visible = item => window.drive_names[parseInt(item.u.slice(1), 10)] != null;
+          const make = (tag, props, ...inside) => { const el = Object.assign(document.createElement(tag), props); el.append(...inside); return el; };
+          const show = () => {
+            box.textContent = '';
+            [['watching', 'Continue watching'], ['favs', 'Favourites']].forEach(([what, title]) => {
+              const key = 'gdi-' + what + ':' + (window.UI.me || '');
+              const items = read(key).filter(visible).slice(0, what === 'favs' ? 60 : 12);
+              if (!items.length) return;
+              const list = make('ul', {});
+              items.forEach(item => {
+                const link = make('a', { href: item.u, title: item.n }, make('span', { textContent: (item.d ? '📁 ' : '') + item.n }));
+                if (what === 'watching') link.append(make('progress', { max: item.dur, value: item.at }));
+                const drop = make('button', { type: 'button', title: 'Remove', textContent: '✕' });
+                drop.setAttribute('aria-label', 'Remove ' + item.n);
+                drop.onclick = () => { localStorage.setItem(key, JSON.stringify(read(key).filter(x => x.u !== item.u))); show(); };
+                list.append(make('li', {}, link, drop));
+              });
+              box.append(make('section', { className: 'gdi-library' }, make('h2', { textContent: title }), list));
+            });
+          };
+          show();
+          addEventListener('pageshow', show);
+        })();
+      </script>
       <div id="list" class="gdi-drives-grid gdi-drives-rows">${authConfig.roots.map((it, i) => (who.role.drives !== 'all' && !who.role.drives.includes(it.id) ? '' : `
         <a href="/${i}:/" class="gdi-drive-card">
           <span class="gdi-drive-card-icon"><i class="bi bi-folder-fill" aria-hidden="true"></i></span>
@@ -794,7 +831,27 @@ let ownLogo = '';
 function brandStyle() {
   const rules = (uiConfig.logo ? `.gdi-brand,.gdi-spinner::after,body::after{background-image:url("${uiConfig.logo}")}.gdi-brand{border-radius:0;box-shadow:none}` : '')
     + (uiConfig.watermark ? 'body::after{content:""}' : '');
-  return rules ? `<style>${rules}</style>` : '';
+  // the visitor pages in the reader's language; each visitor may choose another under Settings
+  const words = `<script src="${i18n_js_file}" data-lang="${uiConfig.language || 'auto'}" defer></script>`;
+  return (rules ? `<style>${rules}</style>` : '') + words + (uiConfig.pwa ? appTags() : '');
+}
+
+// ── Installing the site as an app ──
+const APP_COLOR = '#0b1220';
+function appTags() {
+  return `<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="${APP_COLOR}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${escapeHtml(authConfig.siteName)}">
+<link rel="apple-touch-icon" href="${/^data:image\/(png|jpe?g|webp);/.test(ownLogo) ? '/logo' : cdn_base + '/images/icon-192.png'}">
+<script>addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.gdiInstall=e;dispatchEvent(new Event('gdi-installable'))});if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){})</script>`;
+}
+
+function appManifest() {
+  if (!uiConfig.pwa) return new Response('Not found.', { status: 404 });
+  const own = /^data:(image\/[\w+.-]+);/.exec(ownLogo)?.[1];
+  const icons = own ? [{ src: '/logo', type: own, sizes: own === 'image/svg+xml' ? 'any' : '192x192 512x512' }]
+    : ['192', '512'].flatMap(size => ['any', 'maskable'].map(purpose => ({ src: `${cdn_base}/images/icon-${size}.png`, type: 'image/png', sizes: `${size}x${size}`, purpose })));
+  const manifest = { id: '/', name: authConfig.siteName, short_name: authConfig.siteName.slice(0, 24), start_url: '/', scope: '/', display: 'standalone', background_color: APP_COLOR, theme_color: APP_COLOR, icons };
+  return new Response(JSON.stringify(manifest), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' } });
 }
 
 // an uploaded picture is kept in the settings and served from here, to signed-out visitors too
@@ -820,7 +877,7 @@ const cleanLogo = value => {
 let seo = {};
 const VERIFY_TAGS = { verify_google: 'google-site-verification', verify_bing: 'msvalidate.01', verify_yandex: 'yandex-verification', verify_baidu: 'baidu-site-verification', verify_pinterest: 'p:domain_verify', verify_facebook: 'facebook-domain-verification' };
 // what robots.txt keeps them away from; a moved admin address is never named, which would give it away
-const KEPT_OUT = ['/admin', '/setup', '/settings', '/account', '/signin/', '/signup', '/forgot', '/request', '/invite/', '/reset/', '/join', '/pay/', '/contact', '/chat', '/shares', '/upload/', '/rollback/', '/p/', '/f/', '/s/', '/download', '/push/', '/logout', '/google/', '/telegram/', '/player', '/findpath', '/fallback', '/__check'];
+const KEPT_OUT = ['/admin', '/setup', '/settings', '/account', '/signin/', '/signup', '/forgot', '/request', '/invite/', '/reset/', '/join', '/pay/', '/contact', '/chat', '/shares', '/upload/', '/rollback/', '/p/', '/f/', '/s/', '/download', '/push/', '/logout', '/google/', '/telegram/', '/player', '/findpath', '/fallback', '/__check', '/dav'];
 const keptOut = path => KEPT_OUT.some(start => path.startsWith(start)) || /:(search|recent)/.test(path);
 const AI_CRAWLERS = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'anthropic-ai', 'Google-Extended', 'CCBot', 'PerplexityBot', 'Applebot-Extended', 'Bytespider', 'meta-externalagent', 'Amazonbot'];
 const NOINDEX = '<meta name="robots" content="noindex, nofollow">';
@@ -923,6 +980,138 @@ function robotsHeader(response, path) {
   return marked;
 }
 
+async function loadDrives() {
+  if (gds.length === 0) {
+    for (let i = 0; i < authConfig.roots.length; i++) {
+      const gd = new googleDrive(authConfig, i);
+      await gd.init();
+      gds.push(gd);
+    }
+    const tasks = [];
+    gds.forEach(gd => {
+      tasks.push(gd.initRootType());
+    });
+    for (const task of tasks) {
+      await task;
+    }
+  }
+}
+
+// ── WebDAV at /dav/: TVs and file apps read the drives. Nothing can be changed through it ──
+// A TV cannot do two-factor codes, passkeys or Google sign-in, so it gets a password of its
+// own, made under Settings. It is long and random; a password change ends it.
+const davKey = async username => 'dav:' + await sealKey(String(username).toLowerCase());
+const davPrint = (username, password) => genIntegrity(`dav|${String(username).toLowerCase()}|${password}`);
+const DAV_LETTERS = 'abcdefghijkmnpqrstuvwxyz23456789';
+
+async function newDavPassword(username) {
+  const password = Array.from(crypto.getRandomValues(new Uint8Array(20)), n => DAV_LETTERS[n % 32]).join('');
+  await dbPut(await davKey(username), await davPrint(username, password));
+  return password;
+}
+
+async function davUser(request) {
+  const sent = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(request.headers.get('Authorization') || '')?.[1];
+  if (!sent || !DB) return '';
+  let text;
+  try {
+    text = new TextDecoder().decode(Uint8Array.from(atob(sent), c => c.charCodeAt(0)));
+  } catch (_) {
+    return '';
+  }
+  const at = text.indexOf(':');
+  const username = userName(text.slice(0, at));
+  if (at < 1 || !username) return '';
+  const kept = await dbGet(await davKey(username)).catch(() => '');
+  return kept && await checkintegrity(kept, await davPrint(username, text.slice(at + 1))) ? username : '';
+}
+
+async function webdav(request, url, user_ip) {
+  if (!uiConfig.webdav) return new Response('Not found.', { status: 404 });
+  const method = request.method;
+  const allow = 'OPTIONS, PROPFIND, GET, HEAD';
+  if (method === 'OPTIONS') return new Response(null, { status: 204, headers: { DAV: '1', Allow: allow, 'MS-Author-Via': 'DAV' } });
+  const user = authConfig.enable_login ? await davUser(request) : '';
+  const who = await principalFor(user);
+  if (authConfig.enable_login && !who.user) {
+    return new Response('Sign in with your name and your app password.', { status: 401, headers: { 'WWW-Authenticate': `Basic realm="${authConfig.siteName.replace(/[^\x20-\x7e]|["\\]/g, '')}", charset="UTF-8"` } });
+  }
+  if (!['PROPFIND', 'GET', 'HEAD'].includes(method)) return new Response('This drive can only be read.', { status: 405, headers: { Allow: allow } });
+  if (!who.role.download) return new Response('Your account cannot download.', { status: 403 });
+  await loadDrives();
+
+  const parts = url.pathname.split('/').slice(2).filter(Boolean);
+  const plain = part => { try { return decodeURIComponent(part); } catch (_) { return part; } };
+  // drives by name; two of one name are told apart by their place
+  const drives = gds.map((gd, order) => ({ gd, name: String(authConfig.roots[order].name).replace(/\//g, '-') })).filter(d => canSee(who, d.gd));
+  drives.forEach((d, i) => { if (drives.findIndex(other => other.name === d.name) !== i) d.name += ` (${d.gd.order})`; });
+  const missing = () => new Response('Not found.', { status: 404 });
+  const deeper = (request.headers.get('Depth') || '1') !== '0';
+  const here = '/dav/' + parts.map(part => encodeURIComponent(plain(part))).join('/');
+
+  const entry = (href, name, file) => {
+    const folder = !file || file.mimeType === DriveFixedTerms.folder_mime_type;
+    const date = new Date(file?.modifiedTime || 0);
+    return `<D:response><D:href>${escapeHtml(href)}</D:href><D:propstat><D:prop><D:displayname>${escapeHtml(name)}</D:displayname>`
+      + `<D:resourcetype>${folder ? '<D:collection/>' : ''}</D:resourcetype><D:getlastmodified>${date.toUTCString()}</D:getlastmodified>`
+      + (folder ? '' : `<D:getcontentlength>${Number(file.size) || 0}</D:getcontentlength><D:getcontenttype>${escapeHtml(file.mimeType || 'application/octet-stream')}</D:getcontenttype>`)
+      + `</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
+  };
+  const multistatus = entries => new Response(`<?xml version="1.0" encoding="utf-8"?>\n<D:multistatus xmlns:D="DAV:">${entries.join('')}</D:multistatus>`, { status: 207, headers: { 'Content-Type': 'application/xml; charset=utf-8' } });
+  const asFolder = href => href.replace(/\/?$/, '/');
+
+  if (!parts.length) {
+    if (method !== 'PROPFIND') return new Response(method === 'HEAD' ? null : 'Open this address in a TV or file app that speaks WebDAV.', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return multistatus([entry('/dav/', authConfig.siteName), ...(deeper ? drives.map(d => entry(`/dav/${encodeURIComponent(d.name)}/`, d.name)) : [])]);
+  }
+
+  const drive = drives.find(d => d.name === plain(parts[0]));
+  if (!drive) return missing();
+  const gd = drive.gd;
+  const path = '/' + parts.slice(1).join('/');
+  // a folder with a password stays closed here: there is nowhere to type it
+  const locked = async folder => Boolean(authConfig.enable_password_file_verify && await gd.password(folder));
+  const readable = file => file.mimeType === DriveFixedTerms.folder_mime_type
+    || (!String(file.mimeType).startsWith('application/vnd.google-apps.') && mayOpen(who, file) && file.capabilities?.canDownload !== false);
+
+  let item = null;
+  if (parts.length > 1) {
+    const parent = path.slice(0, path.lastIndexOf('/') + 1);
+    if (await locked(parent)) return new Response('This folder needs a password.', { status: 403 });
+    item = await gd.get_single_file(path);
+    if (!item || !item.id || !(await folderAllowed(who, gd, path)) || !(await withinRole(who, gd, [item])).length || !readable(item)) return missing();
+  }
+
+  if (!item || item.mimeType === DriveFixedTerms.folder_mime_type) {
+    const inside = parts.length > 1 ? path + '/' : '/';
+    if (method !== 'PROPFIND') return new Response(method === 'HEAD' ? null : 'A folder.', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    const self = entry(asFolder(here), parts.length > 1 ? plain(parts[parts.length - 1]) : drive.name, item);
+    if (!deeper) return multistatus([self]);
+    if (await locked(inside)) return new Response('This folder needs a password.', { status: 403 });
+    const id = inside === '/' ? gd.root.id : await gd.findPathId(inside);
+    if (!id || !(await folderAllowed(who, gd, inside))) return missing();
+    const files = [];
+    let token = null;
+    for (let page = 0; page < 20; page++) {
+      const listed = await gd._list_gdrive_files(id, token, page);
+      files.push(...(listed.data?.files || []));
+      token = listed.nextPageToken;
+      if (!token) break;
+    }
+    const shown = (await withinRole(who, gd, files)).filter(file => readable(file) && !file.name.includes('/'));
+    return multistatus([self, ...shown.map(file => entry(asFolder(here) + encodeURIComponent(file.name) + (file.mimeType === DriveFixedTerms.folder_mime_type ? '/' : ''), file.name, file))]);
+  }
+
+  if (method === 'PROPFIND') return multistatus([entry(here, item.name, item)]);
+  if (method === 'HEAD') return new Response(null, { headers: { 'Content-Type': item.mimeType || 'application/octet-stream', 'Content-Length': String(Number(item.size) || 0), 'Accept-Ranges': 'bytes' } });
+  const counted = counting(who) ? await countDownload(request, who.user, who.role.daily_downloads, item.id) : null;
+  if (counted?.over) return overLimit(counted.over);
+  const response = await download(item.id, request.headers.get('Range') || '', false);
+  if (response.status !== 200 && response.status !== 206) await counted?.undo?.();
+  else await countFile(request, item.id);
+  return response;
+}
+
 // start handlerequest
 async function handleRequest(request, event) {
   const region = request.headers.get('cf-ipcountry');
@@ -933,6 +1122,7 @@ async function handleRequest(request, event) {
   const path = url.pathname;
   const hostname = url.hostname;
   if (path == '/logo') return logoResponse();
+  if (path == '/manifest.webmanifest') return appManifest();
   if (path == '/robots.txt') return robotsTxt(url);
   if (path == '/sitemap.xml') return sitemap(url);
   if (path == '/sw.js') {
@@ -954,7 +1144,7 @@ async function handleRequest(request, event) {
     });
   }
   // CORS preflight: players on other sites send one before they ask for a part of a file
-  if (request.method === 'OPTIONS' && authConfig.enable_cors_file_down) {
+  if (request.method === 'OPTIONS' && authConfig.enable_cors_file_down && !path.startsWith('/dav')) {
     return new Response(null, { status: 204, headers: corsFileHeaders() });
   }
   if (path == '/player') {
@@ -994,6 +1184,7 @@ async function handleRequest(request, event) {
     if (!(await hasPass(request))) return askForCheck(request, url);
   }
   await loadMembers();
+  if (path === '/dav' || path.startsWith('/dav/')) return webdav(request, url, user_ip);
   if (path === '/settings') return browserSettings(request, url);
   if (path.startsWith('/p/')) return publicShare(request, url);
   if (path === '/contact') return contact(request, url);
@@ -1085,7 +1276,7 @@ async function handleRequest(request, event) {
         const current_time = Date.now(); // this results in a timestamp of the number of milliseconds since epoch.
         const session_time = current_time + 86400000 * authConfig.login_days;
         // kv_key is only defined when using KV database; use empty string for local/other DB modes
-        const encryptedSession = `${await encryptString(username, 'session-user')}||${await encryptString(session_time.toString(), 'session-until')}`;
+        const encryptedSession = `${await encryptString(username, 'session-user')}||${await encryptString(session_time.toString(), 'session-until')}|${await encryptString(String(Date.now()), 'session-at')}`;
         if (authConfig.single_session) {
           await storePut((await sealKey(username)) + '_session', encryptedSession);
         }
@@ -1165,7 +1356,7 @@ async function handleRequest(request, event) {
       event.waitUntil(signedIn(name.slice(0, 100), 'a password', request));
       const current_time = Date.now();
       const session_time = current_time + 86400000 * authConfig.login_days;
-      const encryptedSession = `${await encryptString(name, 'session-user')}||${await encryptString(session_time.toString(), 'session-until')}`;
+      const encryptedSession = `${await encryptString(name, 'session-user')}||${await encryptString(session_time.toString(), 'session-until')}|${await encryptString(String(Date.now()), 'session-at')}`;
       if (authConfig.single_session) {
         await storePut((await sealKey(name)) + '_session', encryptedSession);
       }
@@ -1202,6 +1393,15 @@ async function handleRequest(request, event) {
         } catch (_) {
           if (request.method === 'POST') {
             return new Response(JSON.stringify({ ok: false, message: 'Invalid session. Please log in again.' }), {
+              status: 401,
+              headers: { 'Content-Type': 'application/json; charset=utf-8' }
+            });
+          }
+          return login(url);
+        }
+        if (!(await sessionCurrent(username, session))) {
+          if (request.method === 'POST') {
+            return new Response(JSON.stringify({ ok: false, message: 'The password was changed. Please log in again.' }), {
               status: 401,
               headers: { 'Content-Type': 'application/json; charset=utf-8' }
             });
@@ -1281,20 +1481,7 @@ async function handleRequest(request, event) {
   const who = await principalFor(signedUser);
   if (path === '/chat' || path.startsWith('/chat/')) return chat(request, url, signedUser);
 
-  if (gds.length === 0) {
-    for (let i = 0; i < authConfig.roots.length; i++) {
-      const gd = new googleDrive(authConfig, i);
-      await gd.init();
-      gds.push(gd);
-    }
-    const tasks = [];
-    gds.forEach(gd => {
-      tasks.push(gd.initRootType());
-    });
-    for (const task of tasks) {
-      await task;
-    }
-  }
+  await loadDrives();
 
   let gd;
 
@@ -1407,6 +1594,8 @@ async function handleRequest(request, event) {
     if (!canSee(who, gd) && !['fallback', 'details', 'shorten'].includes(command)) return command === 'search' && request.method === 'GET' ? Response.redirect(url.origin + '/', 302) : notFound();
     if (command === 'upload' && request.method === 'POST') {
       return startUpload(request, url, gd, signedUser);
+    } else if (command === 'organise' && request.method === 'POST') {
+      return handleOrganise(request, url, gd, signedUser);
     } else if (command === 'remove' && request.method === 'POST') {
       return handleRemove(request, url, gd, signedUser);
     } else if (command === 'search') {
@@ -3002,7 +3191,7 @@ function adminAccount() {
 // The admin may move the panel from /admin to an address of their own. Deleting
 // GDI_ADMIN brings /admin back.
 const PANEL_NAME = /^[a-z0-9-]{4,40}$/;
-const TAKEN_NAMES = new Set(['logo', 'admin', 'setup', 'login', 'logout', 'account', 'shares', 'settings', 'signin', 'signup', 'forgot', 'request', 'invite', 'reset', 'join', 'contact', 'chat', 'push', 'telegram', 'player', 'upload', 'rollback', 'fallback', 'findpath', 'google', 'search', 'download', 'assets', 'robots']);
+const TAKEN_NAMES = new Set(['logo', 'admin', 'setup', 'login', 'logout', 'account', 'shares', 'settings', 'signin', 'signup', 'forgot', 'request', 'invite', 'reset', 'join', 'contact', 'chat', 'push', 'telegram', 'player', 'upload', 'rollback', 'fallback', 'findpath', 'google', 'search', 'download', 'assets', 'robots', 'dav']);
 const mayBePanel = name => PANEL_NAME.test(name) && !TAKEN_NAMES.has(name);
 
 async function adminPath() {
@@ -3051,6 +3240,7 @@ const MY_PAGES = [
   ['security', 'Sign-in & security', 'shield-lock', 'You', 'Your password, two-factor codes and passkeys.', ['Password', 'Sign-in security']],
   ['alerts', 'Alerts', 'bell', 'You', 'What you are told about, on Telegram.', ['Telegram alerts']],
   ['activity', 'Activity', 'clock-history', 'You', 'What was done with your account lately.', ['Recent activity']],
+  ['dav', 'TVs & apps', 'tv', 'You', 'Open the drives in a TV or a file app.', ['TVs and file apps']],
   ['look', 'Appearance', 'palette', 'This browser', 'How the site looks here.', ['Appearance']],
   ['device', 'Saved data', 'hdd', 'This browser', 'What this browser keeps, and clearing it.', ['Saved on this device']],
   ['erase', 'Delete account', 'trash3', 'Danger', 'Remove your account for good.', ['Delete my account']]
@@ -3103,9 +3293,47 @@ async function browserSettings(request, url) {
   const seg = (label, key, options) => `<div class="gdi-set-row"><span>${label}</span><div class="gdi-seg" role="group" aria-label="${label}" data-key="${key}" data-default="${options[0][0]}">${options.map(([value, text]) => `<button type="button" data-value="${value}">${text}</button>`).join('')}</div></div>`;
   const clear = (id, label, about, button = 'Clear') => `<div class="gdi-set-row"><span>${label}<small>${about}</small></span><button class="gdi-btn gdi-btn-ghost" type="button" id="${id}">${button}</button></div>`;
 
-  let account = '', danger = '', scripts = '';
+  let account = '', danger = '', scripts = '', dav = '';
+  if (request.method === 'POST') {
+    const asked = user && await principalFor(user, true);
+    if (request.headers.get('origin') !== url.origin || !DB || !uiConfig.webdav || !asked?.user || !asked.role.download) return uploadFail('You are not allowed to do that.', 403);
+    const { action } = await request.json().catch(() => ({}));
+    if (action === 'dav-off') {
+      await dbPut(await davKey(user), '');
+      await logEvent(user, 'App password removed');
+      return jsonReply({ ok: true });
+    }
+    if (action !== 'dav') return uploadFail('Unknown action.');
+    const password = await newDavPassword(user);
+    await logEvent(user, 'App password made');
+    return jsonReply({ ok: true, password });
+  }
   if (user) {
     const asked = await principalFor(user, true);
+    if (DB && uiConfig.webdav && asked.role.download) {
+      const has = Boolean(await dbGet(await davKey(user)).catch(() => ''));
+      dav = card('TVs and file apps', `<p class="gdi-admin-help">Add a WebDAV server in the app (VLC, Kodi, nPlayer, a file manager). The drives can be read, not changed.</p>
+<p class="gdi-admin-help">Address: <code>${escapeHtml(url.origin)}/dav/</code><br>Name: <code>${escapeHtml(user)}</code></p>
+<p class="gdi-set-actions"><button class="gdi-btn gdi-btn-primary" type="button" id="dav_new">${has ? 'Make a new app password' : 'Make an app password'}</button> <button class="gdi-btn gdi-btn-ghost" type="button" id="dav_off"${has ? '' : ' hidden'}>Remove it</button></p>
+<p class="gdi-admin-help" id="dav_shown" role="status">${has ? 'An app password is set. It cannot be shown again: make a new one if it is lost.' : ''}</p>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var send = function (action) { return fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: action }) }).then(function (r) { return r.json(); }); };
+  $('dav_new').onclick = function () {
+    send('dav').then(function (d) {
+      if (!d.ok) { $('dav_shown').textContent = d.message; return; }
+      $('dav_shown').textContent = 'Password, shown only now: ';
+      var code = document.createElement('code');
+      code.textContent = d.password;
+      $('dav_shown').append(code);
+      $('dav_off').hidden = false;
+    });
+  };
+  $('dav_off').onclick = function () { send('dav-off').then(function (d) { $('dav_shown').textContent = d.ok ? 'Removed. Apps using it are shut out.' : d.message; $('dav_off').hidden = d.ok; }); };
+})();
+</script>`);
+    }
     const buttons = [];
     // the panel's address is for the admin, and for members who manage something there
     if (isManaged() && (isSiteAdmin(user) || asked.role.manage_members || asked.role.send_push)) buttons.push(link('/' + await adminPath(), 'Admin panel', 'primary'));
@@ -3126,10 +3354,14 @@ async function browserSettings(request, url) {
 
   const head = `<header class="gdi-account-head"><h1>Settings</h1>${link('/', '<i class="bi bi-arrow-left" aria-hidden="true"></i> Files')}</header>`;
   const body = `${account}
+${dav}
 ${card('Appearance', '<p class="gdi-admin-help">Kept in this browser.</p>'
     + seg('Theme', 'gdi-theme', [['dark', 'Dark'], ['light', 'Light']])
+    + `<label class="gdi-field-label" for="gdi_lang">Language</label><select class="gdi-field-input" id="gdi_lang"><option value="">Site default</option>${LANGUAGES.map(([code, name]) => `<option value="${code}" data-no-i18n>${name}</option>`).join('')}</select>`
     + seg('Files are shown as', 'gdi-files-view', [['list', 'List'], ['grid', 'Gallery']])
-    + seg('Drives are shown as', 'gdi-drives-view', [['rows', 'List'], ['grid', 'Tiles']]))}
+    + seg('Drives are shown as', 'gdi-drives-view', [['rows', 'List'], ['grid', 'Tiles']])
+    + (uiConfig.next_episode ? seg('Play the next video when one ends', 'gdi-autonext', [['on', 'Yes'], ['off', 'No']]) : ''))}
+${uiConfig.pwa ? card('App', '<p class="gdi-admin-help" id="app_how">Put this site on your home screen. In your browser’s menu choose “Install app” or “Add to Home Screen” (on iPhone: the Share button, then “Add to Home Screen”).</p><p><button class="gdi-btn gdi-btn-primary" type="button" id="app_add" hidden>Install app</button></p>') : ''}
 ${card('Saved on this device', '<p class="gdi-admin-help" id="used">Lists, preferences and where videos stopped.</p>'
     + (uiConfig.cache_minutes ? seg('Keep lists and searches', 'gdi-cache', [['on', 'Yes'], ['off', 'No']]) : '')
     + '<h3 class="gdi-group">Clear</h3>'
@@ -3152,10 +3384,13 @@ ${card('Saved on this device', '<p class="gdi-admin-help" id="used">Lists, prefe
       seg.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.value === now); });
       if (key === 'gdi-theme') document.documentElement.setAttribute('data-bs-theme', now);
     };
-    seg.onclick = function (e) { var b = e.target.closest('button'); if (b) { try { localStorage.setItem(key, b.dataset.value); } catch (_) {} paint(); if (key === 'gdi-cache' && b.dataset.value === 'off') dropLists(); } };
+    seg.onclick = function (e) { var b = e.target.closest('button'); if (b) { try { localStorage.setItem(key, b.dataset.value); } catch (_) {} paint(); if (key === 'gdi-lang') location.reload(); if (key === 'gdi-cache' && b.dataset.value === 'off') dropLists(); } };
     paints.push(paint);
     paint();
   });
+  var language = $('gdi_lang');
+  try { language.value = localStorage.getItem('gdi-lang') || ''; } catch (_) {}
+  language.onchange = function () { try { localStorage.setItem('gdi-lang', language.value); } catch (_) {} location.reload(); };
   function dropLists() { try { indexedDB.deleteDatabase('gdi-cache'); } catch (_) {} used(); }
   function used() {
     if (!navigator.storage || !navigator.storage.estimate) return;
@@ -3167,8 +3402,14 @@ ${card('Saved on this device', '<p class="gdi-admin-help" id="used">Lists, prefe
   }
   function folderKeys() { return Object.keys(localStorage).filter(function (k) { return k.indexOf('password/') === 0; }); }
   $('clear_lists').onclick = function () { dropLists(); say('Saved lists cleared.'); };
+  if ($('app_add')) {
+    var offer = function () { $('app_add').hidden = !window.gdiInstall; };
+    addEventListener('gdi-installable', offer);
+    offer();
+    $('app_add').onclick = function () { window.gdiInstall.prompt(); window.gdiInstall = null; offer(); };
+  }
   $('clear_searches').onclick = function () { localStorage.removeItem('gdi-searches'); say('Past searches forgotten.'); };
-  $('clear_resume').onclick = function () { localStorage.removeItem('gdi-resume'); say('Video positions forgotten.'); };
+  $('clear_resume').onclick = function () { localStorage.removeItem('gdi-resume'); Object.keys(localStorage).filter(function (k) { return k.indexOf('gdi-watching:') === 0; }).forEach(function (k) { localStorage.removeItem(k); }); say('Video positions forgotten.'); };
   $('clear_folders').onclick = function () { folderKeys().forEach(function (k) { localStorage.removeItem(k); }); say('Folder passwords forgotten.'); };
   $('clear_all').onclick = function () {
     if (!confirm('Clear everything this site has saved in this browser? You stay signed in.')) return;
@@ -3233,6 +3474,7 @@ function applySettings(s, secrets) {
     public_links: Boolean(s.public_links),
     deep_search: Boolean(s.deep_search),
     remove: { files: Boolean(s.delete_files), folders: Boolean(s.delete_folders), forever: Boolean(s.delete_forever) },
+    organise: Boolean(s.organise),
     upload_max_mb: s.upload_max_mb || 2048,
     upload_chunk_mb: s.upload_chunk_mb || 32,
     browser_check: Boolean(s.browser_check),
@@ -3275,6 +3517,10 @@ function applySettings(s, secrets) {
     // the address changes with the picture, so browsers may keep it for good
     logo: !s.logo ? '' : s.logo.startsWith('data:') ? `/logo?v=${s.logo.length}-${s.logo.slice(-12).replace(/\W/g, '')}` : s.logo,
     watermark: Boolean(s.watermark),
+    next_episode: s.next_episode !== false,
+    pwa: s.pwa !== false,
+    webdav: Boolean(s.webdav),
+    language: cleanLanguage(s.language),
     search_engines: Boolean(s.search_engines),
     block_robots: Boolean(s.block_robots),
     block_ai: Boolean(s.block_ai),
@@ -4188,7 +4434,7 @@ self.addEventListener('notificationclick', function (e) {
 // owner's can do everything. Everything a role forbids is refused here, by the
 // Worker; the pages only leave out what would be refused.
 const FILE_KINDS = ['images', 'video', 'audio', 'documents', 'archives', 'other'];
-const ROLE_FLAGS = ['download', 'upload_file', 'upload_link', 'share', 'bound', 'manage_members', 'send_push', 'remove', 'publish'];
+const ROLE_FLAGS = ['download', 'upload_file', 'upload_link', 'share', 'bound', 'manage_members', 'send_push', 'remove', 'publish', 'organise'];
 const ROLE_CACHE = 15000;
 
 function builtInRoles() {
@@ -4337,10 +4583,14 @@ async function linkFor(who, file, user_ip) {
 }
 
 // what a page needs to know about whoever it is for
+// tells one account's lists in a browser from another's; it is not a secret
+const listTag = name => name ? [...name].reduce((hash, c) => Math.imul(hash ^ c.codePointAt(0), 16777619) >>> 0, 2166136261).toString(36) : '';
+
 function uiFor(who) {
   const download = who.role.download;
   return {
     ...uiConfig,
+    me: listTag(who.user),
     display_download: uiConfig.display_download && download,
     allow_selecting_files: uiConfig.allow_selecting_files && download,
     share: who.role.share && download,
@@ -4351,6 +4601,7 @@ function uiFor(who) {
     // the new files go back up, so it needs the right to upload files, and to read what is converted
     convert: uiConfig.convert && uiConfig.uploads && Boolean(who.user) && who.role.upload_file && download,
     remove: removeRights(who),
+    organise: mayOrganise(who),
     publish: maySharePublicly(who),
     show_logout_button: Boolean(who.user),
     guest: authConfig.enable_login && !who.user,
@@ -4361,8 +4612,39 @@ function uiFor(who) {
 // drive names keep their places, as the place is the drive's address
 const driveNames = who => authConfig.roots.map(root => (who.role.drives === 'all' || who.role.drives.includes(root.id) ? root.name : null));
 
+// A password change signs out every browser signed in before it
+const since_known = new Map();
+const sinceKey = async username => 'since:' + await sealKey(String(username).toLowerCase());
+
+async function signOutOthers(username) {
+  if (!DB || !username) return;
+  const key = await sinceKey(username);
+  const now = Date.now();
+  await dbPut(key, String(now));
+  await dbPut(await davKey(username), '');
+  since_known.set(key, { at: now, since: now });
+}
+
+// was this cookie made after the last password change?
+async function sessionCurrent(username, session) {
+  if (!DB) return true;
+  const key = await sinceKey(username);
+  let known = since_known.get(key);
+  if (!known || Date.now() - known.at > ROLE_CACHE) {
+    known = { at: Date.now(), since: Number(await dbGet(key).catch(() => 0)) || 0 };
+    if (since_known.size > 500) since_known.clear();
+    since_known.set(key, known);
+  }
+  if (!known.since) return true;
+  try {
+    return Number(await decryptString(session.split('|')[3], 'session-at')) >= known.since;
+  } catch (_) {
+    return false; // made before sign-ins carried their time
+  }
+}
+
 async function sessionCookie(username, user_ip) {
-  const value = `${await encryptString(username, 'session-user')}||${await encryptString(String(Date.now() + 86400000 * authConfig.login_days), 'session-until')}`;
+  const value = `${await encryptString(username, 'session-user')}||${await encryptString(String(Date.now() + 86400000 * authConfig.login_days), 'session-until')}|${await encryptString(String(Date.now()), 'session-at')}`;
   if (authConfig.single_session) await storePut((await sealKey(username)) + '_session', value);
   if (authConfig.ip_changed_action && user_ip) await storePut((await sealKey(username)) + '_ip', await sealKey(user_ip));
   return `session=${value}; path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${86400 * authConfig.login_days}`;
@@ -4376,6 +4658,7 @@ async function cookieUser(request) {
     const username = await decryptString(session.split('|')[0], 'session-user');
     if (!(Number(await decryptString(session.split('|')[2], 'session-until')) > Date.now())) return '';
     if (authConfig.single_session && await storeGet((await sealKey(username)) + '_session') !== session) return '';
+    if (!(await sessionCurrent(username, session))) return '';
     return (await userExists(username)) ? username : '';
   } catch (_) {
     return '';
@@ -4781,7 +5064,7 @@ async function publicShare(request, url) {
   const until = row.expires ? `<span class="gdi-share-until" data-until="${row.expires}">Link ends ${new Date(row.expires).toISOString().slice(0, 16).replace('T', ' ')} UTC</span>` : '';
   const crumb = item.id !== root.id && !isFolder ? `<a href="${base}"><i class="bi bi-arrow-left" aria-hidden="true"></i> ${escapeHtml(data.name)}</a>`
     : item.id !== root.id ? `<a href="${base}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to ${escapeHtml(data.name)}</a>` : '';
-  const head = `${crumb ? `<nav>${crumb}</nav>` : ''}<h1>${escapeHtml(item.name)}</h1>${until}`;
+  const head = `${crumb ? `<nav>${crumb}</nav>` : ''}<h1 data-no-i18n>${escapeHtml(item.name)}</h1>${until}`;
 
   if (!isFolder) {
     const source = `${base}/get?f=${encodeURIComponent(await encryptString(item.id))}`;
@@ -4991,6 +5274,7 @@ async function resetPassword(url, code, post, form, human) {
   if (!(await readToken('reset', code, true))) return answer(false, 'This link was used or has ended.', 410);
   const salt = randomHex(16);
   await DB.prepare('UPDATE gdi_users SET salt = ?, hash = ? WHERE username IN (?, ?)').bind(salt, await seal(await hashPassword(password, salt)), ...(await either(data.username))).run();
+  await signOutOthers(data.username);
   await notifyUser(data.username, '🔐 Your password was changed.');
   return answer(true, 'Saved. You can sign in with the new password.');
 }
@@ -5781,9 +6065,11 @@ async function accountAction(sent, request, url, who) {
     await DB.prepare('UPDATE gdi_users SET salt = ?, hash = ? WHERE username IN (?, ?)').bind(salt, await seal(await hashPassword(next, salt)), ...(await either(user))).run();
     members_state.people.delete(user);
     await membersChanged();
+    await signOutOthers(user);
     await logEvent(user, 'Password changed');
     await notifyUser(user, '🔐 Your password was changed.');
-    return ok({ message: 'Your password was changed.' });
+    // the browser making the change stays signed in
+    return jsonReply({ ok: true, message: 'Your password was changed. Other browsers are signed out.' }, 200, { 'Set-Cookie': await sessionCookie(user, request.headers.get('CF-Connecting-IP')) });
   }
   if (action === 'email') {
     if (!row || isEmail(user) || !authConfig.email) return no('The address cannot be changed here. Ask the admin.');
@@ -6197,6 +6483,7 @@ async function membersChange(form, manager, origin) {
       const news = [form.action === 'remove' && 'Your account was removed.', form.resetSecurity && 'The admin switched off your two-factor sign-in and passkeys.', form.password && 'The admin changed your password.',
         form.role !== undefined && 'Your role changed.', form.expires !== undefined && 'The end date of your access changed.', form.disabled !== undefined && (form.disabled ? 'Your account was switched off.' : 'Your account was switched on again.')].filter(Boolean);
       if (news.length) await notifyUser(username, '👤 ' + news.join('\n'));
+      if (form.action === 'remove') await signOutOthers(username);
       if (form.action === 'remove') await forgetSecurity('u:' + username);
       else if (form.resetSecurity) await forgetSecondSteps('u:' + username);
       if (form.action === 'remove') await DB.prepare('DELETE FROM gdi_users WHERE username IN (?, ?)').bind(...person).run();
@@ -6211,6 +6498,7 @@ async function membersChange(form, manager, origin) {
           if (String(form.password).length < 8) throw new Error('Use a password of at least 8 characters.');
           const salt = randomHex(16);
           await DB.prepare('UPDATE gdi_users SET salt = ?, hash = ? WHERE username IN (?, ?)').bind(salt, await seal(await hashPassword(String(form.password), salt)), ...person).run();
+          await signOutOthers(username);
         }
       }
     }
@@ -6349,6 +6637,108 @@ function removeRights(who) {
   return { files: Boolean(on.files), folders: Boolean(on.folders), forever: Boolean(on.forever && (on.files || on.folders)) };
 }
 
+// what was remembered about folders and files may no longer be true
+function forgetListings() {
+  for (const each of gds) {
+    each.path_children_cache = {};
+    each.files = [];
+    each.passwords = [];
+    each.paths = [];
+    each.paths['/'] = each.root.id;
+  }
+  inside_cache.clear();
+}
+
+// ── New folder, rename and move. Off until the admin switches it on, and only for roles with the right ──
+const mayOrganise = who => Boolean(authConfig.enable_login && who.user && who.role.organise && authConfig.organise);
+
+async function handleOrganise(request, url, gd, user) {
+  if (request.headers.get('origin') !== url.origin) return uploadFail('Wrong origin.', 403);
+  const who = await principalFor(user, true);
+  if (!mayOrganise(who)) return uploadFail('You are not allowed to do that.', 403);
+  const asked = await request.json().catch(() => ({}));
+  const missing = () => uploadFail('That item was not found.', 404);
+
+  // a folder of this drive that this person may open; null otherwise, or a reply asking for its password
+  const folderAt = async (path, password) => {
+    if (!path.startsWith('/') || !path.endsWith('/')) return { reply: uploadFail('Open the folder first.') };
+    if (authConfig.enable_password_file_verify) {
+      const wanted = await gd.password(path);
+      if (wanted && wanted.trim() !== password) return { reply: uploadFail('This folder needs a password. Open it once, then try again.', 401) };
+    }
+    let id = path === '/' ? gd.root.id : await gd.findPathId(path);
+    if (id === 'root') id = authConfig.user_drive_real_root_id;
+    if (!id || !(await folderAllowed(who, gd, path))) return { reply: uploadFail('That folder was not found.', 404) };
+    return { id };
+  };
+  const here = await folderAt(String(asked.path || ''), asked.password);
+  if (here.reply) return here.reply;
+
+  const options = await gd.requestOptions();
+  const json = { ...options.headers, 'Content-Type': 'application/json' };
+  const addressOf = id => 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true';
+  const read = (id, fields) => fetch(addressOf(id) + '&fields=' + fields, options).then(r => r.ok ? r.json() : null);
+  const taken = async (parent, name) => {
+    const query = new URLSearchParams({ q: `'${parent}' in parents and name = '${queryText(name)}' and trashed = false`, fields: 'files(id)', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+    return Boolean((await fetch('https://www.googleapis.com/drive/v3/files?' + query, options).then(r => r.json()).catch(() => ({}))).files?.length);
+  };
+  const done = async (res, what, detail) => {
+    if (!res.ok) return uploadFail(await googleWhy(res), 502);
+    forgetListings();
+    await logEvent(user, what, detail);
+    return jsonReply({ ok: true });
+  };
+  const goodName = name => name && name !== '.' && name !== '..' && (who.owner || !RESERVED_NAMES.test(name));
+
+  if (asked.action === 'folder') {
+    const name = uploadName(asked.name);
+    if (!goodName(name)) return uploadFail('Choose another name.');
+    if (await taken(here.id, name)) return uploadFail('Something here already has that name.', 409);
+    const res = await fetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true', { method: 'POST', headers: json, body: JSON.stringify({ name, mimeType: DriveFixedTerms.folder_mime_type, parents: [here.id] }) });
+    return done(res, 'Folder made', name);
+  }
+
+  let id;
+  try {
+    id = await decryptString(asked.id);
+  } catch (_) {
+    return missing();
+  }
+  const item = await read(id, 'name,mimeType,parents,capabilities(canRename,canMoveItemWithinDrive)');
+  // only what is in the folder that was open: an id from elsewhere cannot be used here
+  if (!item || item.parents?.[0] !== here.id) return missing();
+  if (authConfig.roots.some(root => root.id === id)) return uploadFail('This folder is one of the site\'s drives.', 403);
+  if (!who.owner && RESERVED_NAMES.test(item.name)) return uploadFail('Only the admin can change a file with this name.', 403);
+  const allowed = item.capabilities || {};
+  const no = () => uploadFail('Google does not let this account do that here. It needs more rights on the drive.', 403);
+
+  if (asked.action === 'rename') {
+    const name = uploadName(asked.name);
+    if (!goodName(name)) return uploadFail('Choose another name.');
+    if (name === item.name) return jsonReply({ ok: true });
+    if (allowed.canRename === false) return no();
+    if (await taken(here.id, name)) return uploadFail('Something here already has that name.', 409);
+    return done(await fetch(addressOf(id), { method: 'PATCH', headers: json, body: JSON.stringify({ name }) }), 'Renamed', `${item.name} → ${name}`);
+  }
+
+  if (asked.action === 'move') {
+    const there = await folderAt(String(asked.to || ''), asked.toPassword);
+    if (there.reply) return there.reply;
+    if (there.id === here.id) return uploadFail('It is in that folder already.');
+    // a folder cannot go into itself
+    for (let at = there.id, depth = 0; at && depth < 40; depth++) {
+      if (at === id) return uploadFail('A folder cannot be moved into itself.');
+      if (at === gd.root.id) break;
+      at = (await gd.findItemById(at))?.parents?.[0];
+    }
+    if (allowed.canMoveItemWithinDrive === false) return no();
+    if (await taken(there.id, item.name)) return uploadFail('That folder already has something with this name.', 409);
+    const res = await fetch(addressOf(id) + `&addParents=${encodeURIComponent(there.id)}&removeParents=${encodeURIComponent(here.id)}`, { method: 'PATCH', headers: json, body: '{}' });
+    return done(res, 'Moved', `${item.name} → ${String(asked.to)}`);
+  }
+  return uploadFail('Unknown action.');
+}
+
 // action: 'trash' (Google keeps it 30 days), 'restore' (from the trash) or 'forever'
 async function handleRemove(request, url, gd, user) {
   if (request.headers.get('origin') !== url.origin) return uploadFail('Wrong origin.', 403);
@@ -6393,15 +6783,7 @@ async function handleRemove(request, url, gd, user) {
     ? { method: 'DELETE', headers: options.headers }
     : { method: 'PATCH', headers: { ...options.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: action === 'trash' }) });
   if (!res.ok) return uploadFail(await googleWhy(res), 502);
-  // what was remembered about folders and files may no longer be true
-  for (const each of gds) {
-    each.path_children_cache = {};
-    each.files = [];
-    each.passwords = [];
-    each.paths = [];
-    each.paths['/'] = each.root.id;
-  }
-  inside_cache.clear();
+  forgetListings();
   await logEvent(user, action === 'forever' ? 'Deleted for good' : action === 'restore' ? 'Restored from trash' : 'Moved to trash', (folder ? 'Folder: ' : '') + item.name);
   return jsonReply({ ok: true });
 }
@@ -6612,7 +6994,7 @@ async function handleUpload(request, url, user, event) {
 const PASS_DAYS = 30;
 const CHECK_BITS = 15; // about a second of work for a browser
 const AUTOMATED = /headless|bot\b|crawl|spider|curl|wget|python|scrapy|httpclient|go-http|node-fetch|axios/i;
-const needsCheck = path => !/^\/(f\/|s\/|p\/|push\/image\/|player$|sw\.js$|logo$|logout$|google\/callback$|favicon\.ico$|robots\.txt$|sitemap\.xml$)/.test(path);
+const needsCheck = path => !/^\/(f\/|s\/|p\/|push\/image\/|player$|sw\.js$|logo$|logout$|google\/callback$|favicon\.ico$|robots\.txt$|sitemap\.xml$|manifest\.webmanifest$|dav(\/|$))/.test(path);
 
 const passMac = (request, expires, print) => genIntegrity(`pass|${expires}|${print}|${request.headers.get('User-Agent') || ''}`);
 
@@ -6857,7 +7239,8 @@ const cacheMinutesOf = value => (value === undefined || value === '' || !Number.
 const cleanText = (v, max = 120) => String(v || '').replace(/[<>"`\\]/g, '').trim().slice(0, max);
 const cleanLink = v => (/^(https?:\/\/|mailto:)[^\s<>"'`\\]+$/i.test(String(v || '').trim()) ? String(v).trim() : '');
 
-const FEATURE_SWITCHES = ['search_engines', 'block_robots', 'block_ai', 'no_image_index', 'no_snippet', 'watermark', 'search_all_drives', 'google_login', 'single_session', 'ip_changed_action', 'enable_ip_lock', 'disable_anonymous_download', 'direct_link_protection', 'push', 'telegram', 'tg_link', 'acc_2fa', 'acc_passkeys', 'acc_password', 'acc_email', 'acc_history', 'acc_delete', 'msg_need_contact', 'convert', 'delete_files', 'delete_folders', 'delete_forever', 'public_links', 'deep_search', 'tg_signins', 'tg_updates', 'tg_errors', 'tg_daily', 'tg_contact', 'tg_chat', 'tg_uploads', 'email', 'mail_signins', 'mail_updates', 'mail_errors', 'mail_daily', 'mail_contact', 'mail_uploads', 'activity_log', 'download_counter', 'access_requests', 'paid', 'paypal_sandbox', 'login_to_download', 'browser_check', 'short_links', 'disable_audio_download', 'display_download', 'file_details', 'allow_selecting_files', 'render_head_md', 'render_readme_md', 'show_quota', 'hide_footer', 'debug_mode', 'enable_password_file_verify'];
+const cleanLanguage = value => (LANGUAGES.some(([code]) => code === value) ? value : 'auto');
+const FEATURE_SWITCHES = ['webdav', 'organise', 'next_episode', 'pwa', 'search_engines', 'block_robots', 'block_ai', 'no_image_index', 'no_snippet', 'watermark', 'search_all_drives', 'google_login', 'single_session', 'ip_changed_action', 'enable_ip_lock', 'disable_anonymous_download', 'direct_link_protection', 'push', 'telegram', 'tg_link', 'acc_2fa', 'acc_passkeys', 'acc_password', 'acc_email', 'acc_history', 'acc_delete', 'msg_need_contact', 'convert', 'delete_files', 'delete_folders', 'delete_forever', 'public_links', 'deep_search', 'tg_signins', 'tg_updates', 'tg_errors', 'tg_daily', 'tg_contact', 'tg_chat', 'tg_uploads', 'email', 'mail_signins', 'mail_updates', 'mail_errors', 'mail_daily', 'mail_contact', 'mail_uploads', 'activity_log', 'download_counter', 'access_requests', 'paid', 'paypal_sandbox', 'login_to_download', 'browser_check', 'short_links', 'disable_audio_download', 'display_download', 'file_details', 'allow_selecting_files', 'render_head_md', 'render_readme_md', 'show_quota', 'hide_footer', 'debug_mode', 'enable_password_file_verify'];
 const listOf = value => String(value || '').split(/[\s,]+/).filter(Boolean);
 
 // Returns the settings to keep (not secret) and the secrets to replace
@@ -6871,6 +7254,7 @@ function fromForm(form, old, secrets) {
     private: Boolean(form.private),
     cors: Boolean(form.cors),
     logo: cleanLogo(form.logo),
+    language: cleanLanguage(form.language),
     ...cleanSeo(form),
     player: ['gdi', 'videojs', 'plyr', 'dplayer'].includes(form.player) ? form.player : 'gdi',
     company_name: cleanText(form.company_name),
@@ -7251,6 +7635,7 @@ async function createAccount(form, url) {
   const account = { username, salt, hash: await hashPassword(password, salt), session_key: randomHex(32) };
   await writeSettings(settings);
   await putSecret(settings, 'GDI_ADMIN', JSON.stringify(account));
+  if (adminAccount()) await signOutOthers(adminAccount().username);
 }
 
 // ── Google sign-in for the Drive owner ──────────────────────────────────────
@@ -7805,6 +8190,8 @@ const admin_form = `
   <section class="gdi-admin-card" id="s-site">
     <h2>Site</h2>
     <h3 class="gdi-group">General</h3>
+    <label class="gdi-field-label" for="language">Language of the visitor pages (this panel stays in English)</label>
+    <select class="gdi-field-input" id="language"><option value="auto">The visitor’s own browser language</option>${LANGUAGES.map(([code, name, english]) => `<option value="${code}">${name}${english ? ` (${english})` : ''}</option>`).join('')}</select>
     <label class="gdi-field-label" for="siteName">Site name</label>
     <input class="gdi-field-input" id="siteName">
     <label class="gdi-field-label" for="logo_url">Logo</label>
@@ -7818,6 +8205,9 @@ const admin_form = `
     <input class="gdi-field-input" id="logo_url" type="url" placeholder="or the https:// address of a picture">
     <p class="gdi-admin-help">A square picture works best. It is used in the header, on the sign-in page and as the browser tab icon. Press Process to apply.</p>
     <label class="gdi-check"><input type="checkbox" id="watermark"> Show the logo as a faint watermark behind every page</label>
+    <label class="gdi-check"><input type="checkbox" id="next_episode"> When a video ends, play the next one in its folder (each visitor can switch it off under Settings)</label>
+    <label class="gdi-check"><input type="checkbox" id="webdav"> WebDAV: TVs and file apps can open the drives, to read only, at <code>/dav/</code>. Each person makes an app password under Settings</label>
+    <label class="gdi-check"><input type="checkbox" id="pwa"> Let visitors install the site as an app on phones and computers</label>
     <label class="gdi-field-label" for="player">Video player</label>
     <select class="gdi-field-input" id="player"><option value="gdi">GDI Player</option><option value="videojs">Video.js</option><option value="plyr">Plyr</option><option value="dplayer">DPlayer</option></select>
     <h3 class="gdi-group">Who can get in</h3>
@@ -7932,8 +8322,9 @@ const admin_form = `
   </section>
 
   <section class="gdi-admin-card" id="s-delete">
-    <h2>Deleting</h2>
+    <h2>Organising and deleting</h2>
     <p class="gdi-admin-help">All off to begin with. Besides you, only people whose role has “Delete” ticked under Members can delete. Deleted items go to the Drive trash, where Google keeps them for 30 days.</p>
+    <label class="gdi-check"><input type="checkbox" id="organise"> New folder, rename and move, for you and for roles with that right</label>
     <label class="gdi-check"><input type="checkbox" id="delete_files"> Delete files and shortcuts</label>
     <label class="gdi-check"><input type="checkbox" id="delete_folders"> Delete folders, with everything inside them</label>
     <label class="gdi-check"><input type="checkbox" id="delete_forever"> Also offer “Delete for good”, which skips the trash and cannot be undone</label>
@@ -8191,11 +8582,11 @@ const admin_form = `
 ${PASSKEY_JS}
 ${SECURITY_JS}
 const $ = id => document.getElementById(id);
-const texts = ['meta_tags', 'robots_extra', 'seo_title', 'seo_description', 'seo_keywords', 'seo_image', 'seo_url', 'seo_twitter', 'verify_google', 'verify_bing', 'verify_yandex', 'verify_baidu', 'verify_pinterest', 'verify_facebook', 'logo', 'siteName', 'client_id', 'player', 'company_name', 'company_link', 'contact_link', 'telegram_chat_id', 'file_link_expiry', 'upload_max_mb', 'cache_minutes', 'upload_chunk_mb', 'email_to', 'email_from', 'email_from_name', 'email_reply_to', 'paid_plans', 'razorpay_key_id', 'paypal_client_id', 'owner_emails', 'google_emails', 'blocked_region', 'blocked_asn'];
+const texts = ['language', 'meta_tags', 'robots_extra', 'seo_title', 'seo_description', 'seo_keywords', 'seo_image', 'seo_url', 'seo_twitter', 'verify_google', 'verify_bing', 'verify_yandex', 'verify_baidu', 'verify_pinterest', 'verify_facebook', 'logo', 'siteName', 'client_id', 'player', 'company_name', 'company_link', 'contact_link', 'telegram_chat_id', 'file_link_expiry', 'upload_max_mb', 'cache_minutes', 'upload_chunk_mb', 'email_to', 'email_from', 'email_from_name', 'email_reply_to', 'paid_plans', 'razorpay_key_id', 'paypal_client_id', 'owner_emails', 'google_emails', 'blocked_region', 'blocked_asn'];
 const secrets = ['client_secret', 'telegram_token', 'resend_key', 'razorpay_secret', 'paypal_secret', 'refresh_token', 'service_account_json', 'users'];
 const checks = ['private', 'display_size', 'display_time', 'disable_video_download', 'cors', 'auto_update', ${FEATURE_SWITCHES.map(k => `'${k}'`).join(', ')}];
 // switched on in a new setup; the others restrict something and start off
-const onByDefault = ['acc_2fa', 'acc_passkeys', 'acc_password', 'acc_email', 'acc_history', 'acc_delete', 'msg_need_contact', 'private', 'display_size', 'display_time', 'auto_update', 'search_all_drives', 'display_download', 'file_details', 'allow_selecting_files', 'render_head_md', 'render_readme_md', 'show_quota', 'tg_signins', 'tg_updates', 'tg_errors', 'tg_daily', 'tg_contact', 'tg_chat', 'tg_uploads', 'mail_updates', 'mail_errors', 'mail_daily', 'mail_contact'];
+const onByDefault = ['next_episode', 'pwa', 'acc_2fa', 'acc_passkeys', 'acc_password', 'acc_email', 'acc_history', 'acc_delete', 'msg_need_contact', 'private', 'display_size', 'display_time', 'auto_update', 'search_all_drives', 'display_download', 'file_details', 'allow_selecting_files', 'render_head_md', 'render_readme_md', 'show_quota', 'tg_signins', 'tg_updates', 'tg_errors', 'tg_daily', 'tg_contact', 'tg_chat', 'tg_uploads', 'mail_updates', 'mail_errors', 'mail_daily', 'mail_contact'];
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 function say(text, ok) {
@@ -8500,7 +8891,7 @@ async function importIds(text) {
 const TABS = [
   ['drive', 'Google Drive', ['s-connect'], 'google', 'Files', 'Connect the Google account whose files you show.'],
   ['drives', 'Drives', ['s-drives'], 'hdd-stack', 'Files', 'Choose which drives and folders appear, and in what order.'],
-  ['uploads', 'Uploads', ['s-upload', 's-delete'], 'cloud-arrow-up', 'Files', 'Uploading, converting and deleting.'],
+  ['uploads', 'Uploads', ['s-upload', 's-delete'], 'cloud-arrow-up', 'Files', 'Uploading, converting, organising and deleting.'],
   ['site', 'Site', ['s-site'], 'window', 'Your site', 'Name, access, what visitors see and how search works.'],
   ['seo', 'SEO', ['s-seo'], 'search', 'Your site', 'Search engines, robots.txt and how shared links look.'],
   ['security', 'Security', ['s-security', 's-links', 's-public', 's-address'], 'shield-lock', 'Your site', 'Bot checks, sign-in, file links and the panel address.'],
@@ -8626,7 +9017,7 @@ function searchSettings() {
 }
 
 // ── Members and roles: saved as they are changed ──
-const ROLE_TICKS = [['download', 'Download and preview'], ['share', 'Short links and sharing'], ['upload_file', 'Upload files'], ['upload_link', 'Upload from links'], ['remove', 'Delete (switched on under Uploads)'], ['publish', 'Make public links (switched on under Security)'], ['bound', 'Links work only in their signed-in browser (no download managers)'], ['manage_members', 'Manage members'], ['send_push', 'Send notifications']];
+const ROLE_TICKS = [['download', 'Download and preview'], ['share', 'Short links and sharing'], ['upload_file', 'Upload files'], ['upload_link', 'Upload from links'], ['remove', 'Delete (switched on under Uploads)'], ['publish', 'Make public links (switched on under Security)'], ['organise', 'New folder, rename and move (switched on under Uploads)'], ['bound', 'Links work only in their signed-in browser (no download managers)'], ['manage_members', 'Manage members'], ['send_push', 'Send notifications']];
 const KINDS = [['images', 'Images'], ['video', 'Video'], ['audio', 'Audio'], ['documents', 'Documents'], ['archives', 'Archives and programs'], ['other', 'Everything else']];
 let people = null;
 const make = (tag, props, ...inside) => {

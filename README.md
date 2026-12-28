@@ -469,7 +469,6 @@ They **cannot** read your saved keys or tokens, see passwords, change the Cloudf
 ### Known gaps
 
 - Members cannot switch their password off; the admin can. The owner's Google sign-in does not ask for the admin's second step. Versions before two-factor and passkeys do not ask for them, so rolling back drops that protection.
-- Changing a member’s password does not sign out browsers already signed in (removing or switching off the member does, see [when changes count](#when-changes-count)).
 - Password hashing uses 10,000 rounds, fewer than recommended, because the free plan allows little CPU time. Use long passwords.
 - A download link works for whoever holds it until it expires, unless the role ties links to the browser.
 - Roles control the site. They do not change who can open the files in Google Drive itself.
@@ -881,6 +880,13 @@ Serves the service worker script for offline support (fetched from CDN). Non-cri
 - **Your own logo** (Settings → Site), with an optional watermark of it behind every page. The shipped one is `assets/logo.svg`.
 - **SEO** (Settings → SEO): a switch that lets search engines list the site (off by default), description, Open Graph and Twitter tags added for you, verification codes for Google, Bing and others, your own meta tags, `robots.txt` with switches to keep out all robots or AI crawlers, and a sitemap. Admin and account pages are always kept out.
 - **Folder-only access**: add a folder under Drives and give a role just that folder; its people cannot reach anything above or beside it. Fixes: a shortcut inside the folder could download a file outside it by its path, `findpath` could reveal outside names, and deleting such a role turned its people into viewers of every drive.
+- **Changing a password signs out the other browsers**, whether the member, the admin or a reset link changed it.
+- **Install as an app** (PWA): phones and computers can put the site on the home screen, with the site’s name and logo; a switch under Settings → Site.
+- **Continue watching and Favourites** on the home page, kept in the visitor’s browser, apart for each account. Star any file or folder.
+- **Next episode**: when a video ends, the next one in its folder starts after 8 seconds (can be cancelled or switched off).
+- **New folder, rename and move** from the site (Settings → Uploads, and the role’s right for it; off to start with).
+- **WebDAV** at `/dav/` (Settings → Site, off to start with): TVs, VLC, Kodi and file apps read the drives, each person with an app password made on their Settings page. Read only; role limits and folder-only access apply, and password-protected folders stay closed.
+- **23 languages besides English** for the visitor pages: ten Indian (Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Urdu, Kannada, Malayalam, Punjabi) and Chinese (simplified), Spanish, Arabic, French, Portuguese, Russian, Indonesian, German, Japanese, Turkish, Korean, Vietnamese and Italian. Chosen by the browser’s language, a site default (Settings → Site), or each visitor’s own choice; only the one in use is loaded, and Arabic and Urdu read right to left. The admin panel stays in English.
 - **Past searches** are kept in your browser and offered under the search box.
 - **Settings panel and your own Settings page** redesigned: a grouped menu and clear sections.
 - Browsers no longer offer saved passwords on search and other boxes that are not for signing in.
