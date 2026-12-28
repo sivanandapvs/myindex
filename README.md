@@ -873,7 +873,7 @@ Serves the service worker script for offline support (fetched from CDN). Non-cri
 
 ## Changelog
 
-### Not released yet
+### v2.8.0
 
 - **Passwordless admin:** switch your password off once a passkey or owner Google sign-in is set up.
 - **Photos:** zoom in and out by buttons, wheel, pinch or double tap. A tap or click leaves only the photo on screen. The next and previous photo, and song, are fetched ahead.

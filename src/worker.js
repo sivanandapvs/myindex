@@ -22,7 +22,7 @@ const domains_for_dl = ['']; // add multiple cloudflare addresses to balance the
 const domain_for_dl = domains_for_dl[Math.floor(Math.random() * domains_for_dl.length)]; // DO NOT TOUCH THIS
 const blocked_region = []; // add regional codes seperated by comma, eg. ['IN', 'US', 'PK']
 const blocked_asn = []; // add ASN numbers from http://www.bgplookingglass.com/list-of-autonomous-system-numbers, eg. [16509, 12345]
-const CDN_VERSION = '2.7.0'; // auto-updated by npm run build
+const CDN_VERSION = '2.8.0'; // auto-updated by npm run build
 const authConfig = {
   "siteName": "gdi.js.org", // Website name
   "client_id": "", // Client id from Google Cloud Console

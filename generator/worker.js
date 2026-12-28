@@ -1,8 +1,8 @@
-// GDI Generator v2.7.0 (gdi.js.org)
+// GDI Generator v2.8.0 (gdi.js.org)
 // A one-page tool that writes a configured worker.js for people who install by hand.
 // Everything happens in the browser: this Worker only serves the page, so no credential ever reaches it.
 
-const GDI_VERSION = '2.7.0'; // auto-updated by build script
+const GDI_VERSION = '2.8.0'; // auto-updated by build script
 
 // The page script. It is sent to the browser as source, so it must not use anything outside itself.
 function generatorApp(VERSION) {
