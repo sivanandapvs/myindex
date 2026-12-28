@@ -1,3 +1,246 @@
+// GDI keep playing: a video or a song goes on while other pages are open.
+// Pages of this site are separate documents, so the page that is playing stays open as it is and
+// the next pages open in a frame over it. The video shrinks to a corner, a song to a bar.
+(function () {
+  'use strict';
+  var FRAME = 'gdi-view-frame';
+  // download links, sign-in and settings pages take the whole window as usual
+  var LEAVES = /^\/(admin|google|login|logout|signup|player|download\.aspx)(\/|$)/;
+
+  function local(a) {
+    if (!a || a.origin !== location.origin || LEAVES.test(a.pathname)) return false;
+    if (a.target && a.target !== '_self') return false;
+    if (a.hasAttribute('download') || a.getAttribute('href').charAt(0) === '#') return false;
+    return true;
+  }
+  // hands the page's links and search forms to `go`, which says whether it took them
+  function route(go) {
+    window.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !e.target.closest) return;
+      var a = e.target.closest('a[href]');
+      if (local(a) && go(a.href)) e.preventDefault();
+    });
+    window.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (e.defaultPrevented || String(f.method).toLowerCase() !== 'get') return;
+      var url = new URL(f.action, location.href);
+      if (url.origin !== location.origin || LEAVES.test(url.pathname)) return;
+      url.search = new URLSearchParams(new FormData(f)).toString();
+      if (go(url.href)) e.preventDefault();
+    });
+  }
+
+  // ── Inside a frame: navigation is the host page's job ──
+  var frame = null;
+  try { frame = window.frameElement; } catch (e) { /* framed by another site */ }
+  if (frame && frame.className.indexOf(FRAME) >= 0 && window.parent.gdiKeep) {
+    var host = window.parent.gdiKeep;
+    window.gdiGo = host.go;
+    route(function (url) { host.go(url); return true; });
+    // signing out and the settings leave the player behind
+    window.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (a && a.origin === location.origin && /^\/(admin|logout|login)(\/|$)/.test(a.pathname)) a.target = '_top';
+    }, true);
+    return;
+  }
+  if (window.top !== window) return; // shown inside another site: leave it alone
+
+  var home = location.href;       // address of the document that is really loaded
+  var homeTitle = '';
+  var shown = null;               // frame on screen, or null for the loaded document
+  var keeper = null;              // { frame: frame or null, url: … } that plays in the corner
+  var ui = null, timer = 0;
+
+  var winOf = function (f) { return f ? f.contentWindow : window; };
+  function media(f) {
+    try {
+      var d = winOf(f).document;
+      var m = d.querySelector('#gdi-audio') || d.querySelector('.gdi-player-wrap video');
+      if (m) return m;
+      var p = d.querySelector('.gdi-player-wrap iframe[src^="/player"]');
+      return p && p.contentDocument && p.contentDocument.querySelector('movi-player');
+    } catch (e) { return null; }
+  }
+  function playing(f) { var m = media(f); return !!(m && !m.paused && !m.ended); }
+  function isSong(m) { return m.tagName === 'AUDIO'; }
+
+  // Everything on the playing page but the player steps aside. Nothing is moved: a moved
+  // player would start again.
+  function pin(f, on) {
+    var d = winOf(f).document;
+    d.querySelectorAll('.gdi-keep-path, .gdi-keep-box').forEach(function (n) { n.classList.remove('gdi-keep-path', 'gdi-keep-box'); });
+    d.documentElement.classList.remove('gdi-keep', 'gdi-keep-framed');
+    if (!on) return;
+    var box = d.querySelector('.gdi-player-wrap');
+    if (!box) return;
+    box.classList.add('gdi-keep-box');
+    for (var n = box.parentElement; n && n !== d.documentElement; n = n.parentElement) n.classList.add('gdi-keep-path');
+    d.documentElement.classList.add('gdi-keep');
+    if (f) d.documentElement.classList.add('gdi-keep-framed');
+  }
+
+  function btn(what, icon, label) {
+    return '<button type="button" data-k="' + what + '" title="' + label + '" aria-label="' + label + '"><i class="bi ' + icon + '"></i></button>';
+  }
+  function draw() {
+    var m = media(keeper.frame), song = isSong(m), w = winOf(keeper.frame);
+    var root = document.documentElement;
+    ui = document.createElement('div');
+    ui.className = 'gdi-mini ' + (song ? 'gdi-mini-song' : 'gdi-mini-video');
+    ui.setAttribute('role', 'region');
+    ui.setAttribute('aria-label', 'Playing now');
+    ui.innerHTML = song
+      ? '<i class="gdi-mini-line" aria-hidden="true"></i><button type="button" class="gdi-mini-about" data-k="open" title="Open the player"><img alt=""><span></span></button>'
+        + btn('prev', 'bi-skip-start-fill', 'Previous song') + btn('play', 'bi-pause-fill', 'Pause') + btn('next', 'bi-skip-end-fill', 'Next song') + btn('close', 'bi-x-lg', 'Stop and close')
+      : '<div class="gdi-mini-head"><span></span>' + btn('play', 'bi-pause-fill', 'Pause') + btn('close', 'bi-x-lg', 'Stop and close') + '</div>'
+        + '<button type="button" class="gdi-mini-open" data-k="open" title="Open the video page" aria-label="Open the video page"><i class="bi bi-arrows-angle-expand" aria-hidden="true"></i></button>';
+    var title = w.document.querySelector('.gdi-file-header-name');
+    ui.dataset.title = title ? title.textContent : w.document.title;
+    if (song && w.gdiAudio) {
+      var art = ui.querySelector('img');
+      art.onerror = function () {
+        var note = document.createElement('i');
+        note.className = 'bi bi-music-note-beamed gdi-mini-noart';
+        art.parentNode.replaceChild(note, art);
+      };
+      art.src = w.gdiAudio.cover;
+    }
+    ui.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-k]');
+      if (!b || !keeper) return;
+      var now = media(keeper.frame), player = winOf(keeper.frame).gdiAudio;
+      var what = b.getAttribute('data-k');
+      if (what === 'open') back();
+      else if (what === 'close') stop();
+      else if (what === 'play' && now) { if (now.paused) now.play(); else now.pause(); }
+      else if (player) player[what]();
+      tick();
+    });
+    root.appendChild(ui);
+    root.classList.add(song ? 'gdi-has-song' : 'gdi-has-video');
+  }
+
+  function undraw() {
+    if (ui && ui.parentNode) ui.parentNode.removeChild(ui);
+    ui = null;
+    document.documentElement.classList.remove('gdi-has-song', 'gdi-has-video');
+  }
+
+  // the playing view goes to the corner (video) or out of sight (song)
+  function shrink() {
+    keeper = { frame: shown, url: shown ? shown.contentWindow.location.href : home };
+    var song = isSong(media(keeper.frame));
+    if (!song) pin(keeper.frame, true);
+    if (keeper.frame) keeper.frame.className = FRAME + (song ? ' gdi-view-off' : ' gdi-view-mini');
+    draw();
+    if (!timer) timer = setInterval(tick, 400);
+  }
+
+  function discard(f) { if (f && f.parentNode) f.parentNode.removeChild(f); }
+
+  // stop what plays in the corner and forget it
+  function stop() {
+    if (!keeper) return;
+    var m = media(keeper.frame);
+    if (m) m.pause();
+    pin(keeper.frame, false);
+    if (keeper.frame && keeper.frame !== shown) discard(keeper.frame);
+    keeper = null;
+    undraw();
+  }
+
+  function view(url) {
+    if (shown && shown !== (keeper && keeper.frame)) { shown.contentWindow.location.replace(url); return; }
+    if (!shown) homeTitle = document.title;
+    var f = document.createElement('iframe');
+    f.className = FRAME;
+    f.title = 'Page';
+    f.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; screen-wake-lock; clipboard-write');
+    f.addEventListener('load', function () {
+      if (f !== shown) return;
+      try {
+        history.replaceState({ gdiKeep: 1 }, '', f.contentWindow.location.href);
+        document.title = f.contentDocument.title;
+        // the page's script names it a moment after it has loaded
+        setTimeout(function () { if (f === shown) document.title = f.contentDocument.title; }, 500);
+      } catch (e) { /* left the site */ }
+    });
+    f.src = url;
+    document.documentElement.appendChild(f);
+    document.documentElement.classList.add('gdi-framed');
+    shown = f;
+  }
+
+  // the playing view comes back to the screen
+  function reveal() {
+    var k = keeper;
+    pin(k.frame, false);
+    keeper = null;
+    undraw();
+    if (shown && shown !== k.frame) discard(shown);
+    shown = k.frame;
+    if (shown) shown.className = FRAME;
+    else document.documentElement.classList.remove('gdi-framed');
+    document.title = shown ? shown.contentDocument.title : homeTitle;
+  }
+  function back() {
+    var url = keeper.url;
+    reveal();
+    history.pushState({ gdiKeep: 1 }, '', url);
+  }
+
+  // true when this script handles the navigation
+  function handle(url, push) {
+    if (keeper && keeper.url === url) { reveal(); if (push) history.pushState({ gdiKeep: 1 }, '', url); return true; }
+    var parting = !keeper || keeper.frame !== shown;
+    if (parting && playing(shown)) {
+      stop();
+      shrink();
+      view(url);
+    } else {
+      if (keeper && keeper.frame === shown) stop();
+      if (!shown) return false;
+      // "back" to the document that was loaded first: just take the frame away
+      if (url === home && !(keeper && !keeper.frame)) { discard(shown); shown = null; document.documentElement.classList.remove('gdi-framed'); document.title = homeTitle; }
+      else view(url);
+    }
+    if (push) history.pushState({ gdiKeep: 1 }, '', url);
+    return true;
+  }
+
+  function tick() {
+    if (!keeper) return;
+    // something else started playing: the old one gives way
+    if (shown !== keeper.frame && playing(shown)) return stop();
+    var m = media(keeper.frame);
+    if (!m) return stop();
+    var icon = ui.querySelector('[data-k="play"] i');
+    icon.className = 'bi ' + (m.paused ? 'bi-play-fill' : 'bi-pause-fill');
+    var play = icon.parentNode;
+    play.title = m.paused ? 'Play' : 'Pause';
+    play.setAttribute('aria-label', play.title);
+    var player = winOf(keeper.frame).gdiAudio;
+    var name = isSong(m) && player ? player.title() : ui.dataset.title;
+    ui.querySelector('span').textContent = name;
+    var line = ui.querySelector('.gdi-mini-line');
+    if (line) line.style.transform = 'scaleX(' + (m.duration ? m.currentTime / m.duration : 0) + ')';
+  }
+
+  window.gdiKeep = { go: function (url) { if (!handle(url, true)) location.assign(url); } };
+  window.gdiGo = window.gdiKeep.go;
+  route(function (url) { return handle(url, true); });
+  // registered before the page's own handler, which would draw the page again over the player
+  window.addEventListener('popstate', function (e) {
+    if (!shown && !keeper && !(e.state && e.state.gdiKeep)) return;
+    e.stopImmediatePropagation();
+    if (!handle(location.href, false)) {
+      // the loaded document is on screen again; anything else is loaded normally
+      if (location.href !== home) location.reload();
+    }
+  });
+})();
+
 // GDI motion: one set of movements for every page.
 // Intro (first page of a visit), progress beam while anything is loading, download and copy
 // feedback, button ripples, rows that arrive one by one, and the success tick.
@@ -127,7 +370,7 @@
 
   // ── Intro: the site builds its index, then opens ──
   function intro() {
-    if (calm) return;
+    if (calm || window.top !== window) return;
     try {
       if (sessionStorage.getItem('gdi-intro')) return;
       sessionStorage.setItem('gdi-intro', '1');

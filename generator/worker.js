@@ -1,8 +1,8 @@
-// GDI Generator v2.6.6 (gdi.js.org)
+// GDI Generator v2.7.0 (gdi.js.org)
 // A one-page tool that writes a configured worker.js for people who install by hand.
 // Everything happens in the browser: this Worker only serves the page, so no credential ever reaches it.
 
-const GDI_VERSION = '2.6.6'; // auto-updated by build script
+const GDI_VERSION = '2.7.0'; // auto-updated by build script
 
 // The page script. It is sent to the browser as source, so it must not use anything outside itself.
 function generatorApp(VERSION) {
@@ -327,7 +327,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       ${field('login_days', 'Stay signed in for (days)', 'type="number" min="1" max="365" value="7"')}
       ${check('enable_social_login', 'Allow “Sign in with Google”')}
       <div id="google_box" hidden>
-        <p>Needs an OAuth client of type <b>Web application</b> with the redirect address <code>https://your-site/google_callback</code>.</p>
+        <p>Needs an OAuth client of type <b>Web application</b> with the redirect address <code>https://your-site/google/callback</code>.</p>
         ${field('google_id', 'Google sign-in client ID')}
         ${field('google_secret', 'Google sign-in client secret', 'type="password"')}
         ${area('google_emails', 'Email addresses allowed to sign in')}

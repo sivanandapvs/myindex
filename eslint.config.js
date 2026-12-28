@@ -7,7 +7,7 @@ const rules = {
 };
 
 module.exports = [
-  { ignores: ['node_modules/', '**/*.min.js', '.wrangler/'] },
+  { ignores: ['node_modules/', '**/*.min.js', '.wrangler/', '.claude/'] },
   js.configs.recommended,
   { files: ['src/worker.js'], languageOptions: { sourceType: 'module', globals: { ...globals.serviceworker } }, rules },
   // the generator's page script is sent to the browser

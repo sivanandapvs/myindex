@@ -19,7 +19,8 @@ function minifyCss(src, dest) {
   const input = fs.readFileSync(src, 'utf8');
   const minified = input
     .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s*([{};:,>+~])\s*/g, '$1')
+    // not around `+`: calc() needs its spaces, or the browser drops the whole rule
+    .replace(/\s*([{};:,>~])\s*/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
   fs.writeFileSync(dest, minified);
@@ -53,7 +54,7 @@ if (patchedWorker !== workerSrc) {
 const genPath = path.join(ROOT, 'generator', 'worker.js');
 const genSrc = fs.readFileSync(genPath, 'utf8');
 const patchedGen = genSrc
-  .replace(/const GDI_VERSION = '[^']*';[^\n]*/, `const GDI_VERSION = '${version}'; // auto-updated by build script`)
+  .replace(/const GDI_VERSION = '[^']*';[^\r\n]*/, `const GDI_VERSION = '${version}'; // auto-updated by build script`)
   .replace(/^\/\/ GDI Generator v\d+\.\d+\.\d+/, `// GDI Generator v${version}`);
 if (patchedGen !== genSrc) {
   fs.writeFileSync(genPath, patchedGen);

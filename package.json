@@ -1,6 +1,6 @@
 {
-  "name": "myindex",
-  "version": "2.6.6",
+  "name": "@googledrive/index",
+  "version": "2.7.0",
   "description": "gdi.js.org - A serverless Google Drive directory listing on Cloudflare Workers",
   "private": false,
   "main": "src/worker.js",
@@ -10,6 +10,7 @@
     "src/app.min.js",
     "assets/gdi.css",
     "assets/gdi.min.css",
+    "assets/logo.svg",
     "assets/motion.js",
     "assets/player.html",
     "images/favicon.ico",
@@ -63,7 +64,7 @@
         "description": "Used once, to create your admin account on the site. Choose a long one."
       },
       "CF_API_TOKEN": {
-        "description": "Lets your index save its settings and update itself. Create one at [API Tokens](https://dash.cloudflare.com/profile/api-tokens) with the **Edit Cloudflare Workers** template and paste it here."
+        "description": "Lets your index save its settings and update itself. Create one at [API Tokens](https://dash.cloudflare.com/profile/api-tokens) with the **Edit Cloudflare Workers** template, add the permission **Account → Turnstile → Edit** (for the sign-in bot check), and paste it here."
       },
       "DB": {
         "description": "Database for your settings. Keep the suggested new one."
